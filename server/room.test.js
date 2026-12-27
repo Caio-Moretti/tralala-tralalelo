@@ -1,0 +1,87 @@
+// Needs the local server: npm run dev
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const BASE = process.env.SERVER || 'http://127.0.0.1:8787';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const newRoom = async () => (await (await fetch(BASE + '/new')).json()).code;
+
+async function join(code, name = 0) {
+  const ws = new WebSocket(`${BASE.replace('http', 'ws')}/room/${code}?n=${name}`);
+  const p = { ws, got: [], send: (m) => ws.send(JSON.stringify(m)), last: (t) => p.got.filter((m) => m.t === t).at(-1) };
+  p.closed = new Promise((r) => { ws.onclose = (e) => { p.done = true; r(e.code); }; });
+  ws.onmessage = (e) => p.got.push(JSON.parse(e.data));
+  await Promise.race([p.closed, (async () => { while (!p.done && !p.last('hi')) await wait(10); })()]);
+  return p;
+}
+
+test('unknown room is refused', async () => {
+  assert.equal(await (await join('ZZZZ')).closed, 4004);
+});
+
+test('first player hosts, fifth is refused, ids are unique', async () => {
+  const code = await newRoom();
+  const all = [];
+  for (let i = 0; i < 4; i++) all.push(await join(code, i));
+  assert.deepEqual(all.map((p) => p.last('hi').id), [1, 2, 3, 4]);
+  assert.ok(all.every((p) => p.last('hi').host === 1));
+  assert.deepEqual(all[3].last('hi').peers.map((p) => p.name), [0, 1, 2]);
+  assert.equal(await (await join(code)).closed, 4003);
+  all.forEach((p) => p.ws.close());
+});
+
+test('relay: everyone hears players, only the host can send the world', async () => {
+  const code = await newRoom();
+  const [a, b, c] = [await join(code), await join(code), await join(code)];
+  b.send({ t: 'p', v: 7 });
+  b.send({ t: 's', v: 'fake' });
+  a.send({ t: 's', v: 'real' });
+  a.send({ t: 'sync', to: 3, v: 1 });
+  await wait(150);
+  assert.deepEqual([a.last('p'), c.last('p')], [{ t: 'p', v: 7, f: 2 }, { t: 'p', v: 7, f: 2 }]);
+  assert.equal(b.last('p'), undefined);
+  assert.deepEqual(c.got.filter((m) => m.t === 's').map((m) => m.v), ['real']);
+  assert.ok(c.last('sync') && !b.last('sync'));
+  [a, b, c].forEach((p) => p.ws.close());
+});
+
+test('host moves when the host leaves or goes away, and a freed place can be used', async () => {
+  const code = await newRoom();
+  const [a, b, c] = [await join(code), await join(code), await join(code)];
+  a.send({ t: 'away', v: true });
+  await wait(120);
+  assert.equal(c.last('host').id, 2);
+  b.ws.close();
+  await wait(200);
+  assert.equal(c.last('left').id, 2);
+  assert.equal(c.last('host').id, 3);
+  const d = await join(code);
+  assert.deepEqual([d.last('hi').id, d.last('hi').host], [2, 3]);
+  [a, c, d].forEach((p) => p.ws.close());
+});
+
+test('a silent host is replaced only after the server also stops hearing from it', async () => {
+  const code = await newRoom();
+  const [a, b] = [await join(code), await join(code)];
+  b.send({ t: 'silent' });
+  await wait(100);
+  assert.equal(b.last('host'), undefined);
+  await wait(3600);
+  b.send({ t: 'silent' });
+  await wait(150);
+  assert.equal(b.last('host').id, 2);
+  [a, b].forEach((p) => p.ws.close());
+});
+
+test('garbage and floods do not break the room', async () => {
+  const code = await newRoom();
+  const [a, b] = [await join(code), await join(code)];
+  a.ws.send('not json'); a.ws.send('null'); a.send({ t: 'nope' });
+  for (let i = 0; i < 200; i++) a.send({ t: 'p', i });
+  await wait(300);
+  const n = b.got.filter((m) => m.t === 'p').length;
+  assert.ok(n > 0 && n <= 120, `relayed ${n}`);
+  a.ws.send('x'.repeat(30000));
+  assert.equal(await a.closed, 1009);
+  b.ws.close();
+});
