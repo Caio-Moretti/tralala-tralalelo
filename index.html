@@ -361,6 +361,8 @@ function pushOut(p,r,y=0,whole=false){let floor=0;
   if(d>0){p.x=cx+dx/d*r;p.z=cz+dz/d*r}else{const s=[p.x-q.x0,q.x1-p.x,p.z-q.z0,q.z1-p.z],m=s.indexOf(Math.min(...s));if(m===0)p.x=q.x0-r;if(m===1)p.x=q.x1+r;if(m===2)p.z=q.z0-r;if(m===3)p.z=q.z1+r}};
  for(const q of boxes)hit(q);
  const L=HALF-r;p.x=clamp(p.x,-L,L);p.z=clamp(p.z,-L,L);return floor}
+// moves in short steps, so a fast body never jumps over a thin wall
+function slide(p,dx,dz,r,y=0,whole=false){const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.3));let f=0;for(let i=0;i<n;i++){p.x+=dx/n;p.z+=dz/n;f=pushOut(p,r,y,whole)}return f}
 // where a ray meets a box, or -1; ax/sg remember the face it came through
 let ax='y',sg=1;
 function slab(q,a,d,max){let t0=0,t1=max,A='y',S=1;
@@ -387,14 +389,17 @@ function scar(p,size=.3){const q=face.q,A=face.ax,S=face.sg;if(!q)return;
 const sees=(a,c,whole)=>{const d=c.clone().sub(a),l=d.length();return rayBox(a,d.divideScalar(l),l,false,whole)>=l-.01};
 // two maps of the same streets: zombies walk through doors, giants and sharks go around the buildings
 const grid=()=>({walls:new Uint8Array(GN*GN),dist:new Int16Array(GN*GN)}),doors=grid(),around=grid();
+// parked cars move, so they are drawn on the giants' map every time it is refreshed
+function parked(){around.walls.set(streets);for(const{box:k}of cars)if(!k.off){const i0=Math.max(0,(k.x0-1.5+HALF)/CELL|0),i1=Math.min(GN-1,(k.x1+1.5+HALF)/CELL|0),j0=Math.max(0,(k.z0-1.5+HALF)/CELL|0),j1=Math.min(GN-1,(k.z1+1.5+HALF)/CELL|0);for(let j=j0;j<=j1;j++)around.walls.fill(1,j*GN+i0,j*GN+i1+1)}}
 const blocks=(q,x,z)=>{const m=q.kids?.5:1;if(x<q.x0-m||x>q.x1+m||z<q.z0-m||z>q.z1+m)return false;return q.kids?q.kids.some(k=>!(k.y0>.9)&&x>k.x0-.5&&x<k.x1+.5&&z>k.z0-.5&&z<k.z1+.5):true};
 for(let j=0;j<GN;j++)for(let i=0;i<GN;i++){const x=(i+.5)*CELL-HALF,z=(j+.5)*CELL-HALF;if(boxes.some(q=>blocks(q,x,z)))doors.walls[j*GN+i]=1;if(boxes.some(q=>q.kids?x>q.x0-1.6&&x<q.x1+1.6&&z>q.z0-1.6&&z<q.z1+1.6:blocks(q,x,z)))around.walls[j*GN+i]=1}
+const streets=around.walls.slice();
 const cell=p=>clamp((p.z+HALF)/CELL|0,0,GN-1)*GN+clamp((p.x+HALF)/CELL|0,0,GN-1);
 // someone hugging a wall counts as standing in the free cell on their own side of it
 const mid=(i,j)=>V((i+.5)*CELL-HALF,.5,(j+.5)*CELL-HALF),free=(p,i,j)=>{const a=V(p.x,.5,p.z),d=mid(i,j).sub(a),l=d.length();return l<.01||rayBox(a,d.divideScalar(l),l)>=l-.01};
 function stand(p,{walls}){const c=cell(p);if(!walls[c])return c;const i=c%GN,j=c/GN|0;let b=c,bd=99;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const x=i+u,y=j+v;if(x<0||y<0||x>=GN||y>=GN||walls[y*GN+x])continue;const m=mid(x,y),d=Math.hypot(m.x-p.x,m.z-p.z);if(d<bd&&free(p,x,y)){bd=d;b=y*GN+x}}return b}
 function field(ps,map){const{walls,dist}=map;dist.fill(9999);const q=ps.map(p=>stand(p,map));q.forEach(k=>dist[k]=0);for(let h=0;h<q.length;h++){const k=q[h],i=k%GN;for(const[n,ok]of[[k-1,i>0],[k+1,i<GN-1],[k-GN,k>=GN],[k+GN,k<GN*(GN-1)]])if(ok&&(!walls[n]||walls[k])&&dist[n]>dist[k]+1){dist[n]=dist[k]+1;q.push(n)}}}
-function route(p,{walls,dist}=doors){const c=cell(p),i=c%GN,j=c/GN|0;let bd=9999,bi=i,bj=j;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const x=i+u,y=j+v;if(x<0||y<0||x>=GN||y>=GN||(u&&v&&(walls[j*GN+x]||walls[y*GN+i])))continue;const q=dist[y*GN+x]+(u&&v?.4:0);if(q<bd&&(!walls[c]||free(p,x,y))){bd=q;bi=x;bj=y}}return V((bi+.5)*CELL-HALF,0,(bj+.5)*CELL-HALF)}
+function route(p,{walls,dist}=doors){const c=cell(p),i=c%GN,j=c/GN|0;let bd=9999,bi=i,bj=j;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const x=i+u,y=j+v;if(x<0||y<0||x>=GN||y>=GN||(u&&v&&(walls[j*GN+x]||walls[y*GN+i])))continue;const q=dist[y*GN+x]+(u&&v?.4:0);if(q<bd&&(!walls[c]||free(p,x,y))){bd=q;bi=x;bj=y}}const to=V((bi+.5)*CELL-HALF,0,(bj+.5)*CELL-HALF);to.far=bd>=9999;return to}
 
 // ---------- game state
 const BOSS={boss:'Tralalero Tralala gigante',tung:'Tung Tung Sahur',pata:'Brr Brr Patapim',z5:'Gritador'},BOSST={boss:'Ele voa e chuta com as três pernas',tung:'Bastão derruba com um golpe',pata:'5 armas atirando sem parar',z5:'Só grita, é fraco'},isBoss=q=>!!BOSS[q.kind],tall=q=>q.low?2.1*q.s:1.2*q.s;
@@ -536,16 +541,24 @@ function carReset(){cars.forEach((q,i)=>{const[x,z,yaw,,fuel]=CARS[i];q.p.set(x,
 function carsTick(dt){for(const q of cars){if(P.car!==q&&q.by){if(!mates.has(q.by))q.by=0;const k=1-Math.exp(-12*dt);q.p.lerp(q.to,k);q.yaw+=Math.atan2(Math.sin(q.ty-q.yaw),Math.cos(q.ty-q.yaw))*k}q.m.rotation.y=q.yaw;const a=Math.abs(Math.sin(q.yaw)),b=Math.abs(Math.cos(q.yaw)),w=1*b+2.15*a,l=1*a+2.15*b,k=q.box;k.x0=q.p.x-w;k.x1=q.p.x+w;k.z0=q.p.z-l;k.z1=q.p.z+l;k.off=P.car===q||q.by>0;q.h.visible=!q.by&&P.car!==q&&state!=='menu';q.h.scale.setScalar(2.9+Math.sin(time*3)*.12)}}
 const nearCar=()=>P.car||P.down?null:cars.find(q=>!q.by&&Math.hypot(q.p.x-P.p.x,q.p.z-P.p.z)<3.7);
 const carMsg=(t,q)=>[t,q.i,r2(q.p.x),r2(q.p.z),r2(q.yaw),Math.round(q.fuel),r2(q.v)];
-function leaveCar(){const q=P.car;if(!q)return;P.car=null;q.v=0;q.by=0;P.p.set(q.p.x+Math.cos(q.yaw)*2.1,0,q.p.z-Math.sin(q.yaw)*2.1);P.v.set(0,0,0);carsTick(0);pushOut(P.p,.5,0);say2(carMsg('D',q));tone(160,70,.2,.12)}
+function leaveCar(){const q=P.car;if(!q)return;{const a=V(q.p.x,1.2,q.p.z),s=Math.sin(q.yaw),c=Math.cos(q.yaw),at=[[c*2.1,-s*2.1],[-c*2.1,s*2.1],[-s*3.2,-c*3.2],[s*3.2,c*3.2]].map(([x,z])=>V(a.x+x,1.2,a.z+z)),ok=at.find(p=>{const o=p.clone();pushOut(o,.5,0,true);return Math.hypot(o.x-p.x,o.z-p.z)<.3&&sees(a,p,true)})||at[2];P.p.set(ok.x,0,ok.z)}P.car=null;q.v=0;q.by=0;P.v.set(0,0,0);carsTick(0);pushOut(P.p,.5,0);say2(carMsg('D',q));tone(160,70,.2,.12)}
 function useCar(){if(state!=='play'||P.down||net.menu)return;if(P.car)return leaveCar();const q=nearCar();if(!q)return;
  if(P.gas&&q.fuel<=50){P.gas--;q.fuel=Math.min(100,q.fuel+50);hiss(.7,1500,.2);tone(200,320,.6,.08,'sine');say2(carMsg('D',q));say('Tanque em '+Math.round(q.fuel)+'%',touch()?'Toque em Dirigir':'Aperte E para dirigir');return}
  if(q.fuel<=0){tone(140,110,.2,.1);say('Sem gasolina','Ache um galão vermelho. Tem na base e nos prédios');return}
  P.car=q;q.v=0;q.box.off=true;fire=false;P.aim=false;P.rel=0;yaw=q.yaw;pitch=-.12;hiss(.5,500,.25);tone(50,110,.5,.2,'sawtooth');say2(carMsg('C',q))}
 let engine=0;
+// how wide each body is on the ground, and the two circles that make up a car
+const girth=q=>({tung:1.5,pata:1.9,z5:1,boss:2.6}[q.kind]||(q.low?.42:1.3*q.s)),carEnds=q=>[1.25,-1.25].map(e=>[q.p.x+Math.sin(q.yaw)*e,q.p.z+Math.cos(q.yaw)*e]);
+// a car someone is driving shoves small enemies aside instead of passing through them
+function shove(q,R){for(const c of cars)if(c.box.off&&Math.abs(c.p.x-q.p.x)<6&&Math.abs(c.p.z-q.p.z)<6)for(const[x,z]of carEnds(c)){const dx=q.p.x-x,dz=q.p.z-z,n=Math.hypot(dx,dz)||1,m=1+R;if(n<m){q.p.x+=dx/n*(m-n);q.p.z+=dz/n*(m-n)}}}
+const riding=U=>cars.some(c=>c.box.off&&Math.hypot(c.p.x-U.p.x,c.p.z-U.p.z)<1);
 function drive(dt,mx,mz){const q=P.car,has=q.fuel>0,top=26;q.v+=(has?mz*(mz*q.v<0?34:17):0)*dt;q.v*=Math.exp(-(mz&&has?.45:1.3)*dt);q.v=clamp(q.v,-9,top);const turnBy=-mx*clamp(q.v/7,-1,1)*(1.9-Math.abs(q.v)*.03)*dt;q.yaw+=turnBy;yaw+=turnBy;
- const s=Math.sin(q.yaw),c=Math.cos(q.yaw),l=q.v*dt;q.p.x+=s*l;q.p.z+=c*l;for(const e of[1.25,-1.25]){const a=V(q.p.x+s*e,0,q.p.z+c*e),x=a.x,z=a.z;pushOut(a,1.05,0);const n=Math.hypot(a.x-x,a.z-z);if(n>.001){q.p.x+=a.x-x;q.p.z+=a.z-z;if(Math.abs(q.v)>7){puff(a.setY(.8),['#ffcf7a','#8b7f72'],8,5,.15);hiss(.25,900,.35);if(!calm)shake=Math.max(shake,.25)}q.v*=.6}}
+ const s=Math.sin(q.yaw),c=Math.cos(q.yaw),l=q.v*dt;const hops=Math.max(1,Math.ceil(Math.abs(l)/.3));for(let i=0;i<hops;i++){q.p.x+=s*l/hops;q.p.z+=c*l/hops;for(const e of[1.25,-1.25]){const a=V(q.p.x+s*e,0,q.p.z+c*e),x=a.x,z=a.z;pushOut(a,1.05,0,true);const n=Math.hypot(a.x-x,a.z-z);if(n>.001){q.p.x+=a.x-x;q.p.z+=a.z-z;if(Math.abs(q.v)>7){puff(a.setY(.8),['#ffcf7a','#8b7f72'],8,5,.15);hiss(.25,900,.35);if(!calm)shake=Math.max(shake,.25)}q.v*=.6}}}
  q.fuel=Math.max(0,q.fuel-Math.abs(l)*.13);if(!q.fuel&&has)say('Acabou a gasolina',touch()?'Toque em Sair':'Aperte E para sair');
- for(const u of sharks){if(u.leap||u.run>0)continue;const dx=u.p.x-q.p.x,dz=u.p.z-q.p.z,f=dx*s+dz*c,w=dx*c-dz*s,R=u.s*(u.low?.5:1.1);if(Math.abs(f)<2.2+R&&Math.abs(w)<1+R&&Math.abs(q.v)>4){u.run=.5;hurt(u,Math.abs(q.v)*17,V(s*Math.sign(q.v),.3,c*Math.sign(q.v)),20);splat(u,V(u.p.x,1,u.p.z),true);hiss(.15,700,.35);tone(110,45,.15,.3,'sine');q.v*=isBoss(u)?.2:u.zed?.93:.7;if(!calm)shake=Math.max(shake,.15)}}
+ for(const u of sharks){if(u.leap||u.run>0)continue;const dx=u.p.x-q.p.x,dz=u.p.z-q.p.z,f=dx*s+dz*c,w=dx*c-dz*s,R=isBoss(u)?girth(u)*.8+.3:u.s*(u.low?.5:1.1);if(Math.abs(f)<2.2+R&&Math.abs(w)<1+R&&Math.abs(q.v)>4){u.run=.5;hurt(u,Math.abs(q.v)*17,V(s*Math.sign(q.v),.3,c*Math.sign(q.v)),20);splat(u,V(u.p.x,1,u.p.z),true);hiss(.15,700,.35);tone(110,45,.15,.3,'sine');q.v*=isBoss(u)?.2:u.zed?.93:.7;if(!calm)shake=Math.max(shake,.15)}}
+ // giants do not budge: the car stops against them
+ for(const u of sharks)if(isBoss(u)&&!u.leap)for(const[x,z]of carEnds(q)){const dx=x-u.p.x,dz=z-u.p.z,n=Math.hypot(dx,dz)||1,m=1.05+girth(u)*.8;if(n<m){q.p.x+=dx/n*(m-n);q.p.z+=dz/n*(m-n);if(dx*s*q.v+dz*c*q.v<0)q.v*=.5}}
+ for(const e of[1.25,-1.25]){const a=V(q.p.x+s*e,0,q.p.z+c*e),x=a.x,z=a.z;pushOut(a,1.05,0,true);q.p.x+=a.x-x;q.p.z+=a.z-z}
  if((engine-=dt)<=0){engine=.09;tone(48+Math.abs(q.v)*5,52+Math.abs(q.v)*5,.13,.07,'sawtooth')}
  if(Math.random()<.3&&has)puff(V(q.p.x-s*2.2,.4,q.p.z-c*2.2),'#8a8580',1,.6,.25,.7);
  P.p.set(q.p.x,0,q.p.z);P.v.set(s*q.v,0,c*q.v);P.air=false}
@@ -559,7 +572,7 @@ function step(dt){
  if(P.car){if(P.down)leaveCar();else drive(dt,mx,mz)}else{
  const sp=(k('ShiftLeft','ShiftRight')||stick&&l>1.3?10.5:7.2)*(P.gear.bota?1.2:1),s=Math.sin(yaw),c=Math.cos(yaw),e=1-Math.exp(-(P.air?4:13)*dt);
  P.v.x+=((s*mz-c*mx)*sp-P.v.x)*e;P.v.z+=((c*mz+s*mx)*sp-P.v.z)*e;P.v.y-=22*dt;
- P.p.addScaledVector(P.v,dt);if(P.p.y>TOP-.65&&P.p.y<TOP&&roofed(P.p.x,P.p.z)){P.p.y=TOP-.65;P.v.y=Math.min(0,P.v.y)}const fl=pushOut(P.p,.5,P.p.y);if(P.p.y<=fl&&P.v.y<=0){P.p.y=fl;P.v.y=0;P.air=false}else P.air=P.p.y>fl+.05;}
+ P.p.y+=P.v.y*dt;if(P.p.y>TOP-.65&&P.p.y<TOP&&roofed(P.p.x,P.p.z)){P.p.y=TOP-.65;P.v.y=Math.min(0,P.v.y)}for(const q of sharks)if(isBoss(q)&&q.p.y-(q.low?0:2.1*q.s)<P.p.y+1){const x=P.p.x-q.p.x,z=P.p.z-q.p.z,n=Math.hypot(x,z)||1,m=girth(q)*.8+.4;if(n<m){P.p.x+=x/n*(m-n);P.p.z+=z/n*(m-n)}}const fl=slide(P.p,P.v.x*dt,P.v.z*dt,.5,P.p.y);if(P.p.y<=fl&&P.v.y<=0){P.p.y=fl;P.v.y=0;P.air=false}else P.air=P.p.y>fl+.05;}
  const go=Math.hypot(P.v.x,P.v.z);P.step+=go*dt;for(const q of['cool','flash','swing','bar','loud','safe','shot','punch'])P[q]=Math.max(0,P[q]-dt);
  P.calm+=dt;if(P.down)revive(dt);else if(P.calm>5)P.hp=Math.min(100,P.hp+10*dt);
  if(P.rel&&(P.rel-=dt)<=0){P.rel=0;const w=GUNS[P.gun],a=P.ammo[P.gun],n=Math.min(w.mag-a.m,a.r);a.m+=n;a.r-=n;tone(420,680,.07,.07)}
@@ -567,7 +580,7 @@ function step(dt){
  placeCam(dt);if(fire)shoot();if(state!=='play')return;
  // waves
  if(!hosting())follow(dt);else{
- const T0=targets();if((navT-=dt)<=0){navT=.25;const ps=T0.length?T0.map(u=>u.p):[P.p];field(ps,doors);field(ps,around)}
+ const T0=targets();if((navT-=dt)<=0){navT=.25;const ps=T0.length?T0.map(u=>u.p):[P.p];field(ps,doors);parked();field(ps,around)}
  if(net.on&&!T0.length&&(todo.length||sharks.length)&&(net.fall+=dt)>2.5){net.fall=0;startAll(wave);say('Todo mundo caiu','A onda '+wave+' começa de novo');return}else if(T0.length)net.fall=0;
  const cap=Math.min(small?17:32,9+wave*1.9+(crew()-1)*3);if(todo.length&&(spawnT-=dt)<=0&&sharks.length<cap){spawn(todo.shift());spawnT=.55}
  if(boss&&boss.hp>0&&boss.kind!=='z5'&&(addT-=dt)<=0){addT=9;if(sharks.length<12){if(boss.kind==='pata')for(let i=0;i<5;i++)spawn('p0');else{for(let i=0;i<4;i++)spawn('z'+i);spawn('normal')}const it=[Math.random()<.5?'ammo':'hp',r2(P.p.x+rnd(-12,12)),r2(P.p.z+rnd(-12,12))];item(...it);tell(['i',...it])}}
@@ -580,7 +593,7 @@ function step(dt){
   // Tralaleros run on their three legs and only take off now and then, to come down with a kick
   const big=q.kind==='boss',G=2.1*q.s,D=V(U.p.x-q.p.x,0,U.p.z-q.p.z),d2=D.length()||1;q.hit=Math.max(0,q.hit-dt);q.run-=dt;
   if(q.net>0){if((q.net-=dt)<=0)unnet(q);q.p.y=Math.max(G,q.p.y-14*dt);continue}
-  if(q.leap){const L=q.leap;L.t-=dt;const k=clamp(1-L.t/L.l,0,1),e=k*k*(3-2*k);q.v.set((L.x-L.x0)/L.l,0,(L.z-L.z0)/L.l);q.p.set(L.x0+(L.x-L.x0)*e,L.y0+(G-L.y0)*e+Math.sin(Math.PI*Math.pow(k,.8))*L.h,L.z0+(L.z-L.z0)*e);if(L.t<=0){q.leap=null;q.dive=big?rnd(6,9):rnd(6,11);q.v.set(0,0,0);if(!big)pushOut(q.p,1.3*q.s,0,true)}continue}
+  if(q.leap){const L=q.leap;L.t-=dt;const k=clamp(1-L.t/L.l,0,1),e=k*k*(3-2*k);q.v.set((L.x-L.x0)/L.l,0,(L.z-L.z0)/L.l);q.p.set(L.x0+(L.x-L.x0)*e,L.y0+(G-L.y0)*e+Math.sin(Math.PI*Math.pow(k,.8))*L.h,L.z0+(L.z-L.z0)*e);if(L.t<=0){q.leap=null;q.dive=big?rnd(6,9):rnd(6,11);q.v.set(0,0,0);pushOut(q.p,girth(q),0,true)}continue}
   const see=big||(!(hidden&&d2>9)&&sees(q.p.clone().setY(Math.min(q.p.y,1.7)),eye));let goal;
   if(q.guard){if(!hidden&&d2<24)q.guard=false;q.a+=dt*.12;goal=V(BASE.x-4+Math.cos(q.a)*10,0,Math.sin(q.a)*15)}
   else if(big)goal=V(clamp(U.p.x*.35,-6,6),0,clamp(U.p.z*.35,-6,6));
@@ -589,7 +602,7 @@ function step(dt){
   if(see&&!q.guard&&!hidden&&(q.dive-=dt)<=0){if(!roofed(U.p.x,U.p.z)&&(big?Math.max(Math.abs(U.p.x),Math.abs(U.p.z))<21:d2<24)){kick(q,U);continue}q.dive=2}
   const to=goal.setY(q.p.y).sub(q.p),tl=to.length()||1;to.multiplyScalar(Math.min(1,tl/2)/tl*q.sp);
   q.v.lerp(to,1-Math.exp(-4*dt));q.p.addScaledVector(q.v,dt).addScaledVector(q.kb,dt);q.kb.multiplyScalar(Math.exp(-5*dt));q.p.y+=(G-q.p.y)*(1-Math.exp(-7*dt));q.walk+=q.v.length()*dt;
-  if(!big){pushOut(q.p,1.3*q.s,0,true);for(const u of sharks)if(u!==q&&!u.low&&u.kind!=='boss'){const x=q.p.x-u.p.x,z=q.p.z-u.p.z,n=Math.hypot(x,z)||1;if(n<3.4){q.p.x+=x/n*(3.4-n)*dt*4;q.p.z+=z/n*(3.4-n)*dt*4}}}
+  if(big)pushOut(q.p,2.6,0,true);else{shove(q,girth(q));pushOut(q.p,1.3*q.s,0,true);for(const u of sharks)if(u!==q&&!u.low&&u.kind!=='boss'){const x=q.p.x-u.p.x,z=q.p.z-u.p.z,n=Math.hypot(x,z)||1;if(n<3.4){q.p.x+=x/n*(3.4-n)*dt*4;q.p.z+=z/n*(3.4-n)*dt*4}}}
   // attacks: a machine gun burst, often with lightning charging in the mouth at the same time
   if((q.cool-=dt)<=0&&see&&!q.guard&&(d2<34||big)){const rage=big&&q.hp<q.max*.5;q.burst=big?(rage?60:42):5+Math.min(5,wave>>1);q.bt=.25;q.cool=big?rnd(3,3.8):rnd(2.8,4.4);
    if(big||Math.random()<.45){q.charge=big?1.15:1;const n=big?(rage?7:4):1;for(let i=0;i<n;i++){const x=U.p.x+(i?rnd(-9,9):0),z=U.p.z+(i?rnd(-9,9):0);aimRing(x,z,big?3:2.1,q.charge,q,big?18:13)}tone(200,1400,q.charge,.05,'sawtooth')}}
@@ -615,19 +628,26 @@ function roam(q){if(Math.hypot(q.w.x-q.p.x,q.w.z-q.p.z)<3||Math.random()<.003)q.
 function walk(q,dt,hidden,U){
  q.hit=Math.max(0,q.hit-dt);q.run-=dt;if(q.net>0){if((q.net-=dt)<=0)unnet(q);q.v.set(0,0,0);return}
  const big=q.giant,tung=q.kind==='tung',pata=q.kind==='pata',arm=q.kind==='z3'||q.kind==='z4',dx=U.p.x-q.p.x,dz=U.p.z-q.p.z,d=Math.hypot(dx,dz)||1,lost=hidden&&d>9&&!big,clear=sees(V(q.p.x,.5,q.p.z),V(U.p.x,.5,U.p.z)),near=d<2.5||(big?sees(V(q.p.x,.5,q.p.z),V(U.p.x,.5,U.p.z),true):clear);
- const goal=lost?roam(q):near?U.p.clone():route(q.p,big?around:doors);goal.sub(q.p).setY(0);const l=goal.length()||1,stop=d<(tung?3.4:pata?(clear?11:3):q.giant?2.6:arm?1.3:.95)||tung&&q.charge>0||q.slam>0;goal.multiplyScalar((stop?0:q.sp*(lost?.45:1)*(q.lame?.42:1)*(tung&&q.hp<q.max*.5?1.45:1))/l);
- q.v.lerp(goal,1-Math.exp(-6*dt));q.p.addScaledVector(q.v,dt).addScaledVector(q.kb,dt);q.kb.multiplyScalar(Math.exp(-7*dt));q.walk+=q.v.length()*dt;
- const R=tung?1.5:pata?1.9:big?1:.42;for(const u of sharks)if(u!==q&&u.low){const x=q.p.x-u.p.x,z=q.p.z-u.p.z,n=Math.hypot(x,z)||1,m=u.giant?2.2:.95;if(n<m&&!big){q.p.x+=x/n*(m-n)*.5;q.p.z+=z/n*(m-n)*.5}}
- const up=cars.some(({box:k})=>!k.off&&q.p.x>k.x0-R-.05&&q.p.x<k.x1+R+.05&&q.p.z>k.z0-R-.05&&q.p.z<k.z1+R+.05);q.p.y=up?Math.min(1.6,q.p.y+3.5*dt):Math.max(0,q.p.y-7*dt);
- pushOut(q.p,R,q.p.y,big);q.cool-=dt;q.charge=Math.max(0,q.charge-dt);q.slam=Math.max(0,(q.slam||0)-dt);
- if(tung){if(q.cool<=0&&d<7.5){q.cool=q.hp<q.max*.5?2.7:3.6;q.charge=q.hp<q.max*.5?1.05:1.35;aimRing(U.p.x,U.p.z,4,q.charge,q,999,true);[0,.3,.6].forEach(t=>setTimeout(()=>state==='play'&&tone(150,60,.22,.35,'sine'),t*1000))}return}
+ const way=big?route(q.p,around):null,shut=!!way?.far,goal=lost?roam(q):near?U.p.clone():big&&!shut?way:route(q.p);if(big&&near&&!pata&&U.v)goal.addScaledVector(U.v,Math.min(.8,d/12));goal.sub(q.p).setY(0);
+ // Patapim circles while it fires and backs off when someone gets too close
+ const duel=pata&&clear&&d<11;if(duel){const o=q.ph>4.5?1:-1,k=d<6?-1:0;goal.set(dx*k-dz*o*.6,0,dz*k+dx*o*.6)}
+ if(q.side>0){q.side-=dt;goal.set(-goal.z*q.turn,0,goal.x*q.turn)}
+ const l=goal.length()||1,stop=!duel&&(d<(tung?3.4:pata?3:q.giant?2.6:arm?1.3:.95)||tung&&q.charge>0||q.slam>0);goal.multiplyScalar((stop?0:q.sp*(lost?.45:1)*(q.lame?.42:1)*(duel?.6:1)*(tung&&q.hp<q.max*.5?1.45:1))/l);
+ q.v.lerp(goal,1-Math.exp(-6*dt));const from=q.p.clone();q.walk+=q.v.length()*dt;
+ const R=girth(q);slide(q.p,(q.v.x+q.kb.x)*dt,(q.v.z+q.kb.z)*dt,R,q.p.y-.3,big);if(!big){shove(q,R);const x=q.p.x-U.p.x,z=q.p.z-U.p.z,n=Math.hypot(x,z)||1;if(n<.7&&Math.abs(U.p.y-q.p.y)<1){q.p.x+=x/n*(.7-n);q.p.z+=z/n*(.7-n)}}for(const u of sharks)if(u!==q&&u.low){const x=q.p.x-u.p.x,z=q.p.z-u.p.z,n=Math.hypot(x,z)||1,m=u.giant?2.2:.95;if(n<m&&!big){q.p.x+=x/n*(m-n)*.5;q.p.z+=z/n*(m-n)*.5}}
+ q.kb.multiplyScalar(Math.exp(-7*dt));
+ // zombies climb over a parked car; giants only do it when the cars leave no other way
+ const up=(!big||shut)&&cars.some(({box:k})=>!k.off&&q.p.x>k.x0-R-.05&&q.p.x<k.x1+R+.05&&q.p.z>k.z0-R-.05&&q.p.z<k.z1+R+.05);q.p.y=up?Math.min(1.6,q.p.y+3.5*dt):Math.max(0,q.p.y-7*dt);
+ pushOut(q.p,R,q.p.y-.3,big);q.cool-=dt;q.charge=Math.max(0,q.charge-dt);q.slam=Math.max(0,(q.slam||0)-dt);
+ if(big){const went=Math.hypot(q.p.x-from.x,q.p.z-from.z);q.idle=stop||went>q.sp*dt*.25?0:(q.idle||0)+dt;if(q.idle>.8){q.idle=0;q.side=1.1;q.turn=Math.random()<.5?1:-1;q.ph=9-q.ph}}
+ if(tung){if(q.cool<=0&&d<7.5){q.cool=q.hp<q.max*.5?2.7:3.6;q.charge=q.hp<q.max*.5?1.05:1.35;aimRing(U.p.x+(U.v?.x||0)*.35*q.charge,U.p.z+(U.v?.z||0)*.35*q.charge,4,q.charge,q,999,true);[0,.3,.6].forEach(t=>setTimeout(()=>state==='play'&&tone(150,60,.22,.35,'sine'),t*1000))}return}
  if(pata){ // five guns in turn: long storms of fire with a short breath in between
   if(q.cool<=0){q.cool=q.hp<q.max*.4?5.2:6;q.burst=q.hp<q.max*.4?150:110;q.bt=.4;tone(90,260,.4,.2,'sawtooth')}
   if(q.burst>0&&(q.bt-=dt)<=0&&sees(V(q.p.x,3.4,q.p.z),V(U.p.x,U.p.y+1.3,U.p.z))){q.bt=.03;q.burst--;q.g.updateMatrixWorld();const g=q.g.guns[q.burst%5];bullet(q,g.position.clone().add(V(0,0,1)),24,.075);if(q.burst%2)hiss(.05,3000,.07)}
   if(d<3.6&&q.slam<=0&&q.bite!==0&&(q.bitT=(q.bitT||0)-dt)<=0){q.bitT=1.4;bite(U,14)}return}
  if(q.kind==='z5'&&(q.yell-=dt)<=0){q.yell=rnd(4.5,6.5);scream(q);tell(['y',q.id])}
  const s=bars.find(s=>Math.hypot(clamp(q.p.x,s.box.x0,s.box.x1)-q.p.x,clamp(q.p.z,s.box.z0,s.box.z1)-q.p.z)<R+.3);if(s)s.hp-=(arm?16:7)*dt;
- if(d<(big?3.2:arm?1.9:1.45)&&U.p.y-q.p.y<1.3&&q.cool<=0&&(clear||sees(V(q.p.x,q.p.y+1.2,q.p.z),V(U.p.x,U.p.y+1,U.p.z)))){q.cool=arm?1.7:1.1;q.slam=arm?.4:.3;bite(U,q.kind==='z4'?19:arm?16:big?10:8)}
+ if(d<(big?3.2:arm?1.9:1.45)+(riding(U)?1.7:0)&&U.p.y-q.p.y<1.3&&q.cool<=0&&(clear||sees(V(q.p.x,q.p.y+1.2,q.p.z),V(U.p.x,U.p.y+1,U.p.z)))){q.cool=arm?1.7:1.1;q.slam=arm?.4:.3;bite(U,q.kind==='z4'?19:arm?16:big?10:8)}
 }
 const eye0=1.76;
 function firstPerson(){const on=P.fp&&state==='play'&&!P.down&&!P.car,{upper,arms,heroLegs}=me;me.hero.visible=!(P.car&&state==='play');if(on!==me.fp){me.fp=on;upper.children.forEach(c=>c.visible=!on||c===arms);heroLegs.forEach(l=>l.visible=!on);if(!on)wear(me,P.gear)}else if(on)upper.children.forEach(c=>{if(c!==arms)c.visible=false});
