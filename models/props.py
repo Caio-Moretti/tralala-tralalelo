@@ -270,7 +270,15 @@ def tree():
             q = mid + (e - mid) * (.3 + .4 * j)
             v = np.array([rng.uniform(-1, 1), rng.uniform(.3, 1), rng.uniform(-1, 1)]) * .6
             p.append(tube(B, [q, q + v * .5 + (0, .04, 0), q + v], [.03, .02, .006], 5, 6))
-    p += [ell('#7f8a4e', (math.cos(a) * .5, .07, math.sin(a) * .5), (.24, .1, .18), (0, a, 0), 8, 5) for a in (.4, 2.0, 3.9)]
+    # roots spread over a bed of earth with a stone kerb, so it clearly grows out of the ground
+    for i in range(7):
+        a = i * math.tau / 7 + .3
+        d = np.array([math.cos(a), 0, math.sin(a)])
+        p.append(tube(B, [d * .08 + (0, .62, 0), d * .26 + (0, .2, 0), d * .62 + (0, .05, 0), d * .8 + (0, -.08, 0)], [.13, .12, .08, .03], 7, 9))
+    p.append(cyl('#5a4636', (0, .035, 0), (.86, .09, .86), seg=16))
+    p += [box('#b3a797', (sx * .9, .07, 0), (.14, .16, 1.94), bev=.2, seg=1) for sx in (-1, 1)]
+    p += [box('#b3a797', (0, .07, sz * .9), (1.66, .16, .14), bev=.2, seg=1) for sz in (-1, 1)]
+    p += [ell('#7f8a4e', (math.cos(a) * .6, .1, math.sin(a) * .6), (.22, .09, .16), (0, a, 0), 8, 5) for a in (.4, 2.0, 3.9)]
     return p
 
 
@@ -353,5 +361,5 @@ def build():
     for n, f, ao, d in (('car', car, .65, .7), ('barrel', barrel, .5, .4), ('lamp', lamp, .4, .4), ('fountain', fountain, .65, 1.2), ('tower', tower, .5, 3), ('reactor', reactor, .6, 2), ('fence', fence, 0, 1), ('gatepost', gatepost, .5, .5), ('jersey', jersey, .5, .5), ('tank', tank, .6, 1), ('aircon', aircon, .5, .4), ('balcony', balcony, .4, .6), ('awning', awning, .55, .8), ('tree', tree, .4, .5), ('grass', grass, 0, 1), ('rubble', rubble, .6, .6), ('hydrant', hydrant, .5, .25), ('dumpster', bin_, .6, .6), ('crown', crown, .55, 1.2), ('banner', banner, .4, .8)):
         model(n, f(), ao, d)
     # lighter versions for phones
-    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('tree', 1100), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300), ('crown', 2600), ('banner', 420)):
+    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('tree', 1300), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300), ('crown', 2600), ('banner', 420)):
         simpler(n, n + '2', t)
