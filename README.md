@@ -19,3 +19,11 @@ npm run dev      # local server on :8787, used automatically when the game runs 
 npm test         # needs the local server running
 npm run deploy   # then set SERVER in index.html to the deployed address
 ```
+
+## 3D models
+
+Every character, weapon and building part is modelled by script in Blender (`models/*.py`) and packed into `models.js`. Rebuild after a change, then raise the `?v=` number in `index.html`:
+
+```bash
+blender --background --python models/build.py
+```
