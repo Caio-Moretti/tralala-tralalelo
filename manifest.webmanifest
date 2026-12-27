@@ -1,0 +1,12 @@
+{
+  "name": "Lá, tralalá, tralaleló",
+  "short_name": "Tralaleló",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#12303c",
+  "theme_color": "#12303c",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

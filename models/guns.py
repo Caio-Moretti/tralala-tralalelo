@@ -210,8 +210,74 @@ def ammobox():
     return p
 
 
+def miniuzi():
+    """Mini Uzi: short square receiver, magazine in the grip, folded wire stock."""
+    B, G = '#2b3135', '#454d52'
+    p = [box(B, (0, .05, .06), (.075, .1, .4), bev=.14), box(G, (0, .108, .06), (.05, .02, .34), bev=.2, seg=1), box(B, (0, .13, .12), (.026, .03, .04), bev=.3), rod('#1a1e21', (0, .05, .26), (0, .05, .42), .022, seg=12), torus(G, (0, .05, .29), .03, .012, (math.pi / 2, 0, 0), 14, 5)]
+    p += [box(B, (0, -.09, .02), (.062, .2, .085), (.08, 0, 0), .2), box('#1a1e21', (0, -.27, .035), (.042, .22, .058), (.08, 0, 0), .12), box(G, (0, -.385, .043), (.05, .02, .066), (.08, 0, 0), .2)]
+    p += [plate(K, [(.06, -.0), (.07, -.07), (.15, -.07), (.165, .0), (.15, .0), (.138, -.056), (.082, -.056), (.074, .0)], .018, .003)]
+    p += [box('#171b1d', (k * .034, -.09 + i * .02 - .05, .02), (.006, .008, .07), bev=0) for k in (-1, 1) for i in range(6)]
+    p += [rod(G, (k * .03, .07, -.13), (k * .03, .02, -.3), .007, seg=6) for k in (-1, 1)] + [rod(G, (-.03, .02, -.3), (.03, .02, -.3), .009, seg=6)]
+    return p + [box(B, (0, .125, .24), (.012, .035, .014), bev=.2, seg=1), ell('#ffffff', (0, .142, .24), (.005,) * 3, seg=6, rows=4), box('#c23b34', (.039, .03, -.05), (.004, .012, .03), bev=0)]
+
+
+GREEN, BACK, BELLY = '#5d9440', '#3f6d30', '#d9d9a0'
+
+
+def teeth(z0, z1, y, w0, w1, up, n=9):
+    """Two rows of cones along a jaw."""
+    p = []
+    for k in (-1, 1):
+        for i in range(n):
+            t = i / (n - 1)
+            p.append(lathe('#fffbe8', [(.017, 0), (.011, .03), (.0001, .06)], 7).tf((k * (w0 + (w1 - w0) * t), y, z0 + (z1 - z0) * t), (0 if up else math.pi, 0, 0)))
+    return p
+
+
+def croc():
+    """Crocodile without its upper jaw, 1.7 long, standing on y=0 and facing +z."""
+    b = blend([ell(GREEN, (0, .26, -.05), (.25, .19, .42)), ell(GREEN, (0, .27, .34), (.2, .15, .24)), ell(GREEN, (0, .23, -.5), (.16, .14, .3)), ell(GREEN, (0, .19, -.82), (.09, .1, .28)), ell(GREEN, (.03, .15, -1.1), (.05, .07, .22))], .035, 1500, GREEN, 3)
+    b.mix(BELLY, smooth(.2, .1, b.V[:, 1]))
+    b.mix(BACK, smooth(.36, .44, b.V[:, 1]) * .8)
+    jaw = blend([ell(GREEN, (0, .2, .55), (.15, .055, .2)), ell(GREEN, (0, .19, .82), (.1, .045, .2))], .025, 500, GREEN, 2)
+    jaw.mix(BELLY, smooth(.2, .16, jaw.V[:, 1]))
+    p = [b, jaw, ell('#d8707f', (0, .235, .68), (.08, .018, .27), seg=12, rows=6)] + teeth(.56, .97, .225, .115, .075, True)
+    for i in range(11):
+        z, h = .3 - i * .13, .09 - i * .004
+        y = .43 - max(0, i - 3) * .024
+        for k in (-1, 1) if i < 6 else (0,):
+            p.append(lathe(BACK, [(.045, 0), (.02, h * .6), (.0001, h)], 5).tf((k * .075, y, z), (0, 0, -k * .25)))
+    for z, k in ((.24, 1), (.24, -1), (-.32, 1), (-.32, -1)):
+        p += [tube(GREEN, [(k * .18, .24, z), (k * .32, .2, z), (k * .33, .04, z + .05)], [.075, .06, .045], 9, 9), ell(GREEN, (k * .33, .035, z + .1), (.075, .035, .1), seg=10, rows=6)]
+        p += [ell('#f3efd8', (k * .33 + j * .04, .025, z + .19), (.014, .012, .025), seg=6, rows=4) for j in (-1, 0, 1)]
+    return p
+
+
+def crocjaw():
+    """Upper jaw and eyes; turns around the origin."""
+    j = blend([ell(GREEN, (0, .06, .08), (.17, .09, .16)), ell(GREEN, (0, .035, .3), (.12, .055, .2)), ell(GREEN, (0, .035, .5), (.095, .055, .12))], .025, 700, GREEN, 2)
+    j.mix(BACK, smooth(.07, .12, j.V[:, 1]) * .7)
+    p = [j] + teeth(.1, .56, .005, .125, .07, False)
+    for k in (-1, 1):
+        p += [ell(GREEN, (k * .085, .15, .05), (.06, .06, .06), seg=12, rows=8), ell('#ffe27a', (k * .095, .165, .09), (.04, .042, .035), seg=12, rows=8), ell('#141414', (k * .098, .165, .122), (.011, .032, .008), seg=8, rows=6), ell('#2f4f26', (k * .035, .09, .585), (.018, .014, .018), seg=8, rows=5)]
+    return p
+
+
+def crocgun():
+    """The bazooka that spits crocodiles: green scaly tube with the beast looking out of the muzzle."""
+    tb = lathe(GREEN, [(.12, -.6), (.17, -.7), (.178, -.7), (.13, -.58), (.123, -.5), (.123, .8), (.15, .84), (.15, .93), (.115, .93), (.11, -.58), (.12, -.6)], 26).tf((0, .19, .16), (math.pi / 2, 0, 0))
+    tb.mix(BACK, smooth(.1, .7, np.sin(tb.V[:, 2] * 26) * np.cos(np.arctan2(tb.V[:, 0], tb.V[:, 1] - .19) * 5)) * .8)
+    p = [tb] + [torus('#e0ad48', (0, .19, z), .128, .016, (math.pi / 2, 0, 0), 24, 6) for z in (-.32, .1, .7)]
+    p += [lathe(BACK, [(.04, 0), (.018, .06), (.0001, .1)], 5).tf((0, .31, z)) for z in np.linspace(-.3, .8, 9)]
+    p += [plate(K, [(-.03, .09), (-.085, -.17), (-.06, -.2), (.02, -.195), (.055, .09)], .062, .018), plate(K, [(.06, .06), (.07, -.0), (.15, -.0), (.17, .06), (.155, .06), (.14, .014), (.084, .014), (.074, .06)], .018, .003), rod(K, (0, .09, .42), (0, -.14, .4), .036, seg=12)]
+    for q in flat_list(crocjaw()):
+        p.append(q.tf((0, .19, .98), (-.25, 0, 0), (.85, .85, .85)))
+    low = [ell(GREEN, (0, .15, 1.2), (.09, .04, .22), seg=14, rows=8)] + teeth(1.08, 1.38, .17, .07, .045, True, 7)
+    return p + low
+
+
 def build():
-    for n, f in (('xm8', xm8), ('glock', glock), ('pickaxe', pickaxe), ('ump', ump), ('revolver', revolver), ('grenade', grenade), ('mp40', mp40), ('bomb12', bomb12), ('bazooka', bazooka), ('netgun', netgun), ('rocket', rocket), ('axe', axe), ('hammer', hammer), ('gascan', gascan)):
+    for n, f in (('xm8', xm8), ('glock', glock), ('pickaxe', pickaxe), ('ump', ump), ('revolver', revolver), ('grenade', grenade), ('mp40', mp40), ('bomb12', bomb12), ('bazooka', bazooka), ('netgun', netgun), ('rocket', rocket), ('axe', axe), ('hammer', hammer), ('gascan', gascan), ('miniuzi', miniuzi), ('croc', croc), ('crocjaw', crocjaw), ('crocgun', crocgun)):
         model(n, f(), .5, .12)
     model('medkit', medkit(), .5, .25)
     model('ammobox', ammobox(), .5, .25)
