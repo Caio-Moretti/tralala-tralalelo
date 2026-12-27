@@ -1,6 +1,6 @@
 # Lá, tralalá, tralaleló
 
-A 3D third-person shooter that runs in the browser, on desktop and on phones. Survive ten waves of zombies and flying sharks in a rainy abandoned city, then beat Tung Tung Sahur and the giant Tralalero Tralala.
+A 3D third-person shooter that runs in the browser, on desktop and on phones. Survive 15 waves of zombies and Tralaleros in a rainy abandoned city with buildings to enter, windows to break, cars to drive and weapons to find. Bosses: Tung Tung Sahur, the giant Tralalero Tralala and Brr Brr Patapim.
 
 Play alone, or with up to 3 friends using a 4-letter room code.
 

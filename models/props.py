@@ -316,9 +316,42 @@ def bin_():
     return [b, box('#33463d', (0, 1.36, -.04), (2.0, .1, 1.2), (.09, 0, 0), .3), *[box('#3f574b', (x, .7, .565), (.09, 1.1, .05), bev=.1, seg=1) for x in (-.6, 0, .6)], *[cyl(DARK, (x, .1, z), (.1, .08, .1), (0, 0, math.pi / 2), 8) for x in (-.75, .75) for z in (-.4, .4)], ell('#23282a', (.4, 1.45, .1), (.42, .3, .36), seg=10, rows=7), ell('#23282a', (1.35, .28, .2), (.36, .3, .34), seg=10, rows=7)]
 
 
+def crown():
+    """Giant golden crown the shark king sits on: 13 m wide, 7 m to the tips."""
+    G, G2, R = '#e8b23a', '#a87419', '#a3243a'
+    n = 72
+    def ringr(y, r):
+        return [(math.sin(a) * r, y, math.cos(a) * r) for a in np.linspace(0, math.tau, n, endpoint=False)]
+    band = grid([ringr(y, r) for y, r in ((0, 5.6), (.0, 6.3), (.5, 6.35), (.62, 6.1), (2.3, 6.1), (2.42, 6.35), (2.9, 6.3), (2.9, 5.6), (2.9, 5.5))], G)
+    band.mix(G2, smooth(.25, .9, np.sin(np.arctan2(band.V[:, 0], band.V[:, 2]) * 24) * np.sin(band.V[:, 1] * 6)) * .5)
+    cushion = ell(R, (0, 2.55, 0), (5.6, 1.15, 5.6), seg=40, rows=16)
+    cushion.mix('#5f1020', smooth(.5, 1, np.sin(np.arctan2(cushion.V[:, 0], cushion.V[:, 2]) * 8)) * .6)
+    p = [band, cushion]
+    for i in range(10):
+        a = i / 10 * math.tau
+        d = np.array([math.sin(a), 0, math.cos(a)])
+        t = plate(G, [(-1.7, 0), (-.95, 1.2), (-.3, 2.2), (0, 3.7), (.3, 2.2), (.95, 1.2), (1.7, 0)], .36, .1)
+        p += [t.tf(d * 6.0 + (0, 2.8, 0), (0, a + math.pi / 2, 0)), ell('#ffe08a', d * 6.0 + (0, 6.75, 0), (.42, .42, .42), seg=16, rows=12), ell(('#e8384f', '#3fd0e8', '#5fd06a')[i % 3], d * 6.22 + (0, 1.45, 0), (.62, .72, .62), seg=14, rows=10), torus(G2, d * 6.16 + (0, 1.45, 0), .72, .1, (math.pi / 2, 0, 0), 20, 6).tf()]
+        b = (i + .5) / 10 * math.tau
+        p.append(ell('#fff4e2', (math.sin(b) * 6.2, 1.45, math.cos(b) * 6.2), (.24,) * 3, seg=12, rows=8))
+    return p
+
+
+def banner():
+    """War banner of the shark base."""
+    rows = [[(x, 6.4 - t * 3.6 - (.5 * (1 - abs(x) / 1.1) if t == 1 else 0) * -1, .12 * math.sin(t * 5 + x * 2)) for x in np.linspace(-1.1, 1.1, 9)] for t in np.linspace(0, 1, 9)]
+    c = grid(rows, '#2467c9', cap=False, closed=False)
+    q = np.abs(c.V[:, 0])
+    c.mix('#e8b23a', smooth(.86, .96, q))
+    d = c.copy()
+    d.F = d.F[:, ::-1]
+    fin_ = plate('#ffffff', [(-.6, 4.2), (-.1, 5.6), (.25, 5.75), (.2, 5.0), (.6, 4.2)], .2, .01, r=(0, math.pi / 2, 0))
+    return [c, d, fin_, rod('#4a3a34', (0, 0, -.1), (0, 7, -.1), .1, .08, 10), rod('#4a3a34', (-1.3, 6.45, -.05), (1.3, 6.45, -.05), .06, seg=8), ell('#e8b23a', (0, 7.1, -.1), (.2, .28, .2), seg=12, rows=8), box('#5d504c', (0, .15, -.1), (.9, .3, .9), bev=.2)]
+
+
 def build():
-    for n, f, ao, d in (('car', car, .65, .7), ('barrel', barrel, .5, .4), ('lamp', lamp, .4, .4), ('fountain', fountain, .65, 1.2), ('tower', tower, .5, 3), ('reactor', reactor, .6, 2), ('fence', fence, 0, 1), ('gatepost', gatepost, .5, .5), ('jersey', jersey, .5, .5), ('tank', tank, .6, 1), ('aircon', aircon, .5, .4), ('balcony', balcony, .4, .6), ('awning', awning, .55, .8), ('tree', tree, .4, .5), ('grass', grass, 0, 1), ('rubble', rubble, .6, .6), ('hydrant', hydrant, .5, .25), ('dumpster', bin_, .6, .6)):
+    for n, f, ao, d in (('car', car, .65, .7), ('barrel', barrel, .5, .4), ('lamp', lamp, .4, .4), ('fountain', fountain, .65, 1.2), ('tower', tower, .5, 3), ('reactor', reactor, .6, 2), ('fence', fence, 0, 1), ('gatepost', gatepost, .5, .5), ('jersey', jersey, .5, .5), ('tank', tank, .6, 1), ('aircon', aircon, .5, .4), ('balcony', balcony, .4, .6), ('awning', awning, .55, .8), ('tree', tree, .4, .5), ('grass', grass, 0, 1), ('rubble', rubble, .6, .6), ('hydrant', hydrant, .5, .25), ('dumpster', bin_, .6, .6), ('crown', crown, .55, 1.2), ('banner', banner, .4, .8)):
         model(n, f(), ao, d)
     # lighter versions for phones
-    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('tree', 1100), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300)):
+    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('tree', 1100), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300), ('crown', 2600), ('banner', 420)):
         simpler(n, n + '2', t)

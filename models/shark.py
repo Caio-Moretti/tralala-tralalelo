@@ -52,9 +52,22 @@ def machine_gun(detail=True):
     return p
 
 
+def tooth(p, tip, side, w):
+    """Flat triangular shark tooth."""
+    d = tip - p
+    out = np.cross(side, d)
+    out /= np.linalg.norm(out)
+    rings = [[p + d * t + side * w * k * math.cos(a) + out * w * .3 * k * math.sin(a) for a in np.linspace(0, math.tau, 6, endpoint=False)] for t, k in ((-.15, 1), (.35, .72), (1, .06))]
+    g = grid(rings, '#f6f1df')
+    q = [g.V[g.F[:, i]] - g.V.mean(0) for i in range(3)]
+    if np.einsum('ij,ij->i', q[0], np.cross(q[1], q[2])).sum() < 0:
+        g.F = g.F[:, ::-1]
+    return g.mix('#b9a27a', smooth(.3, 0, (g.V - p) @ d / (d @ d)) * .6)
+
+
 def shark():
     # torso: rings along z with separate upper and lower heights
-    spec = [(-2.75, .1, .12, .12, .1), (-2.35, .19, .2, .2, .08), (-1.8, .36, .38, .36, .05), (-1.1, .64, .66, .6, .02), (-.4, .86, .86, .8, 0), (.35, .97, .95, .93, 0), (1.0, .97, .97, .95, .02), (1.55, .88, .9, .86, .06), (2.05, .76, .74, .66, .12), (2.5, .6, .52, .5, .19), (2.85, .38, .3, .36, .26), (3.04, .13, .1, .16, .28)]
+    spec = [(-2.75, .1, .12, .12, .1), (-2.35, .19, .2, .2, .08), (-1.8, .36, .38, .36, .05), (-1.1, .64, .66, .6, .02), (-.4, .86, .86, .8, 0), (.35, .97, .95, .93, 0), (1.0, .97, .97, .95, .02), (1.55, .88, .86, .86, .05), (2.05, .75, .66, .66, .1), (2.5, .58, .44, .48, .15), (2.9, .36, .25, .32, .2), (3.16, .12, .08, .13, .22)]
     sp = spline([np.array(q) for q in spec], 40)
     rings = []
     for z, w, u, d, y in sp:
@@ -82,12 +95,28 @@ def shark():
         g.mix('T2', smooth(.55, 1.2, y) * .75)                              # darker back
         g.mix('T2', smooth(1.35, 1.95, np.abs(x)) * .9)
         g.mix('T2', smooth(-2.7, -3.3, z) * .9)
+        # mottled hide, lateral line, scars and pores on the snout
+        n = np.sin(x * 9 + 2 * np.sin(z * 6)) + np.sin(z * 11 + 3 * np.sin(y * 7)) + np.sin(y * 13 + z * 5)
+        g.mix(('T2', .8), smooth(.4, 2.4, n) * .4 * (y > line))
+        g.mix(('T1', .6), smooth(.8, 2.6, n) * .22 * (y < line))
+        g.mix(('T2', .6), smooth(.05, .02, np.abs(y - line - .22)) * (z < 1.1) * .6)
+        for sx, z0, y0, L, sl in ((1, 1.95, .28, .34, .5), (1, 1.8, .2, .3, .5), (-1, .1, .45, .5, -.35), (-1, -.15, .4, .42, -.35), (1, -1.0, .3, .4, .2)):
+            u = z - z0
+            g.mix('#c9a7a2', smooth(.045, .02, np.abs(y - y0 - u * sl)) * (np.abs(u) < L) * (x * sx > 0) * .5)
         q = (g.V - cc) @ rot / cs
         inside = np.linalg.norm(q, axis=1)
         m = (inside < 1.012) & (z > .6)
         g.mix(MOUTH, m * 1.)
         g.mix('#3c0c18', m * smooth(1.75, .9, z))
-    skin = blend([body, jaw], .045, 3900, paint, 5, [cutter])
+    brow = [ell(BELLY, (k * .55, .5, 1.72), (.26, .15, .4), (.12, k * .25, k * -.35), 14, 10) for k in (-1, 1)]
+    sockets = [ell(BELLY, (k * .83, .36, 1.8), (.15, .15, .17), seg=14, rows=10) for k in (-1, 1)]
+    nose = [ell(BELLY, (k * .3, .02, 2.96), (.05, .035, .09), (0, k * .7, 0), 10, 6) for k in (-1, 1)]
+    gills = [ell(BELLY, (k * 1.0, .0, .98 - i * .17), (.09, .4 - i * .025, .024), (.18, 0, 0), 12, 8) for k in (-1, 1) for i in range(5)]
+    skin = blend([body, jaw, *brow], .034, 8200, paint, 3, [cutter, *sockets, *nose, *gills])
+    for q in (*gills, *nose):
+        c0 = q.V.mean(0)
+        near = np.linalg.norm((skin.V - c0) / np.maximum(np.ptp(q.V, axis=0) * .56, .03), axis=1)
+        skin.mix('#2a1f28', smooth(1.12, .92, near) * .8)
     fins = join([dorsal, pec(1), pec(-1), tail])
     fx, fy, fz = np.abs(fins.V[:, 0]), fins.V[:, 1], fins.V[:, 2]
     fins.mix('T2', np.maximum.reduce([smooth(.95, 1.9, fy), smooth(1.1, 1.95, fx), smooth(-2.75, -3.3, fz)]) * .95)
@@ -100,36 +129,25 @@ def shark():
     for up in (True, False):
         gum = [at(a, .9 - (.16 * math.exp(-(a / .34) ** 2) if up else 0), up, -.01) for a in np.linspace(-1.75, 1.75, 21)]
         parts.append(tube('#c9566b', gum, [.03] + [.06] * 19 + [.03], 6, 24))
-        n = 7
-        for i in range(-n, n + 1):
-            if up and abs(i) < 2:
-                continue
-            a = i * 1.62 / n
-            p = at(a, .9, up, .02)
-            h = (.3 if up else .25) * (1 - .35 * abs(i) / n) * (1.12 if i % 2 else .92)
-            tip = p + rot @ np.array([-math.sin(a) * .07, -h if up else h, -math.cos(a) * .05])
-            parts.append(rod('#fffdf4', p, tip, .078, .012, 5, .05))
-    # the big tooth
-    big = plate('#fffdf2', [(-.25, .2), (-.27, -.05), (-.25, -.34), (-.19, -.44), (.19, -.44), (.25, -.34), (.27, -.05), (.25, .2)], .15, .05, r=(0, math.pi / 2, 0))
-    front = at(0, .84, True)
-    parts.append(big.tf(front + np.array([0, .02, .0]), (-.06, 0, 0)))
-    parts.append(tube('#e9e2cd', [front + np.array([0, .1, .078]), front + np.array([0, -.36, .105])], [.011, .011], 5, 4))
+        for row, (n, f, size) in enumerate(((11, .9, 1), (9, .8, .72))):
+            for i in range(-n, n + 1):
+                a = i * 1.66 / n
+                p = at(a, f, up, .02)
+                h = (.25 if up else .21) * size * (1 - .4 * abs(i) / n) * (1.12 if i % 2 else .92)
+                tip = p + rot @ np.array([-math.sin(a) * .06, -h if up else h, -math.cos(a) * .06])
+                parts.append(tooth(p, tip, rot @ np.array([math.cos(a), 0, -math.sin(a)]), .068 * size))
     tongue = tube('#ee7f90', [(0, -.6, 1.15), (0, -.6, 1.7), (0, -.62, 2.2), (0, -.68, 2.55)], [.3, .33, .3, .2], 14, 14, squash=(1, .34))
     tongue.mix('#c95a70', smooth(.05, 0, np.abs(tongue.V[:, 0])) * (tongue.V[:, 1] > -.56))
     parts.append(tongue)
     for k in (-1, 1):
-        e = np.array([k * .6, .53, 1.72])
-        d = np.array([k * .5, .1, .86])
+        e = np.array([k * .75, .36, 1.8])
+        d = np.array([k * .86, .06, .42])
         d /= np.linalg.norm(d)
-        look = (-.1, k * .5, 0)
-        parts += [ell('#ffffff', e, (.29, .31, .29), seg=18, rows=12), ell('#f2b632', e + d * .165, (.17, .185, .15), look, 14, 8), ell('#14181d', e + d * .235, (.105, .14, .1), look, 12, 8), ell('#ffffff', e + d * .3 + np.array([k * .03, .075, 0]), (.035, .04, .03), seg=10, rows=7)]
-        # heavy angry eyelid: a cap of a slightly larger ball
-        lid = ell('T2', (0, 0, 0), (.335, .345, .335), seg=20, rows=16)
-        keep = (lid.V[lid.F].mean(1) @ np.array([0, .93, -.36])) > .085
-        lid.F = lid.F[keep]
-        parts.append(lid.tf(e, (.3, k * .3, k * .42)))
-        for i, z in enumerate((.98, .8, .62)):
-            parts.append(tube(('T2', .62), [(k * .93, .36 - i * .02, z), (k * .985, .08, z - .07), (k * .93, -.22 + i * .02, z)], [.012, .034, .012], 6, 8))
+        look = (-.06, k * 1.1, 0)
+        parts += [ell('#1a1c1f', e, (.15, .15, .15), seg=16, rows=12), ell('#c58a2c', e + d * .085, (.092, .096, .075), look, 16, 8), ell('#07090b', e + d * .118, (.03, .078, .05), look, 10, 8), ell('#ffffff', e + d * .16 + np.array([0, .045, .02]), (.017, .019, .017), seg=7, rows=5)]
+        lid = ell(('T2', .75), (0, 0, 0), (.175, .175, .175), seg=16, rows=12)
+        lid.F = lid.F[(lid.V[lid.F].mean(1) @ np.array([0, .95, -.3])) > .06]
+        parts.append(lid.tf(e, (.15, k * .5, k * .3)))
         g = join(machine_gun()).tf((k * 1.22, .06, .42), s=(k, 1, 1))
         parts += [g, box('#39434a', (k * 1.02, .04, .34), (.32, .13, .34), bev=.2), torus('#39434a', (k * .985, .04, .34), .2, .035, (0, 0, math.pi / 2), 16, 6)]
     # ammo straps over the back
@@ -142,9 +160,10 @@ def shark():
 
 def leg():
     """One of the three legs: hip at the origin."""
-    skin = tube('T1', [(0, .12, 0), (0, -.2, .03), (0, -.46, .06), (0, -.7, -.01), (0, -.95, -.05)], [.2, .19, .135, .13, .1], 12, 10)
-    skin.mix('T2', smooth(-.05, .1, skin.V[:, 1]) * .5)
-    knee = ell('T1', (0, -.45, .13), (.095, .11, .06), seg=12, rows=8)
+    skin = blend([tube('T1', [(0, .14, 0), (0, -.2, .03), (0, -.45, .05), (0, -.7, -.03), (0, -.97, -.06)], [.2, .19, .125, .115, .085], 14, 12), ell('T1', (.07, -.13, .1), (.12, .24, .11)), ell('T1', (-.07, -.13, .1), (.12, .24, .11)), ell('T1', (0, -.12, -.1), (.14, .24, .1)), ell('T1', (.055, -.62, -.09), (.075, .17, .085)), ell('T1', (-.055, -.6, -.09), (.075, .18, .085)), ell('T1', (0, -.44, .14), (.08, .09, .06))], .02, 900, 'T1', 2)
+    x, y, z = skin.V.T
+    skin.mix('T2', smooth(-.05, .1, y) * .5).mix(('T2', .85), smooth(.6, 2, np.sin(x * 40 + y * 22) + np.sin(z * 37 - y * 15)) * .4)
+    knee = tube(('T2', .8), [(-.06, -.5, .17), (0, -.52, .185), (.06, -.5, .17)], [.008, .014, .008], 5, 5)
     sock = [cyl('#ffffff', (0, -.8, -.08), (.132, .2, .132), bev=.3), torus('#2467c9', (0, -.75, -.08), .13, .014, (0, 0, 0), 12, 4), torus('#ffffff', (0, -.7, -.08), .125, .025, (0, 0, 0), 12, 5)]
     return [skin, knee, sock, *shoe('#2467c9', '#173f86')]
 

@@ -6,7 +6,7 @@ import bpy
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import lib
 only = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-for name in only or ['shark', 'tung', 'hero', 'guns', 'zombie', 'props']:
+for name in only or ['shark', 'tung', 'hero', 'guns', 'zombie', 'patapim', 'props']:
     importlib.import_module(name).build()
 out = os.environ.get('OUT') or os.path.join(here, '..', 'models.js')
 lib.save(out)
