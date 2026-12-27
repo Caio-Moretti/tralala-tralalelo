@@ -115,6 +115,24 @@ test('someone who joins while the host is away becomes the host', async () => {
   [a, b].forEach((p) => p.ws.close());
 });
 
+test('during a match a newcomer hosts only after receiving it', async () => {
+  const code = await newRoom();
+  const a = await join(code);
+  a.send({ t: 'go', l: [] });
+  a.send({ t: 'away', v: true });
+  await wait(80);
+  const b = await join(code);
+  await wait(80);
+  assert.equal(b.last('host'), undefined);
+  b.send({ t: 'sync', to: 1, w: 9 });
+  a.send({ t: 'sync', to: 2, w: 6 });
+  await wait(80);
+  assert.equal(a.last('sync'), undefined);
+  assert.equal(b.last('sync').w, 6);
+  assert.equal(b.last('host').id, 2);
+  [a, b].forEach((p) => p.ws.close());
+});
+
 test('dead connections give their place back', async () => {
   const code = await newRoom();
   const dead = [];

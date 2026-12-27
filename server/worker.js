@@ -132,8 +132,10 @@ export class Room extends DurableObject {
   }
 
   // Keep the current host while it is present; otherwise pick the first active player.
+  // During a match only players who already have it (`in`) can host: a newcomer would restart it.
   elect(except) {
-    const players = this.players(except);
+    const everyone = this.players(except);
+    const players = everyone.some((p) => p.in) ? everyone.filter((p) => p.in) : everyone;
     const current = players.find((p) => p.host);
     if (!players.length || (current && !current.away)) return;
     const next = players.find((p) => !p.away) || current || players[0];
@@ -184,11 +186,23 @@ export class Room extends DurableObject {
       this.update(ws, { away: false });
       this.broadcast({ t: 'away', id: me.id, v: false }, ws);
     }
-    if (!RELAYED.has(m.t) || (HOST_ONLY.has(m.t) && !me.host)) return;
+    if (!RELAYED.has(m.t)) return;
+    if (me.host && HOST_ONLY.has(m.t) && !me.in) {
+      this.update(ws, { in: true });
+      me.in = true;
+    }
+    // A host that has just been replaced may still have to hand the match to a newcomer.
+    if (m.t === 'sync' ? !(me.in && m.to) : HOST_ONLY.has(m.t) && !me.host) return;
+    if (m.t === 'go') for (const p of this.players()) this.update(p.ws, { in: true });
     m.f = me.id;
     if (m.to) {
       const target = this.players().find((p) => p.id === m.to);
-      if (target) this.send(target.ws, m);
+      if (!target) return;
+      this.send(target.ws, m);
+      if (m.t === 'sync' && !target.in) {
+        this.update(target.ws, { in: true });
+        this.elect();
+      }
     } else this.broadcast(m, ws);
   }
 
