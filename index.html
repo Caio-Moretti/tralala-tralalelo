@@ -523,7 +523,7 @@ function hud(){
 // One player hosts: their game runs the enemies and sends snapshots. Everybody else shows
 // those snapshots, reports hits, and decides alone when they themselves are hurt, so nobody
 // is ever knocked down by something that had not reached their own screen.
-const SERVER=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'http://127.0.0.1:8787':'@@SERVER@@';
+const SERVER=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'http://127.0.0.1:8787':'https://tralala-tralalelo.caio-moretti.workers.dev';
 const NAMES=['Capivara','Tucano','Onça','Jacaré','Boto','Arara','Tatu','Preguiça','Lobo','Coruja','Tubarão','Macaco'];
 const KINDS=['normal','fast','tank','boss','tung','z0','z1','z2'],GEARS=['capacete','colete','calça','bota','máscara'];
 const mates=new Map(),net={on:false,ws:null,id:1,host:1,code:'',name:0,menu:false,out:[],world:[],hits:[],list:[],tp:0,ts:0,ping:0,last:0,heard:0,fall:0,tries:0,want:0};
@@ -603,7 +603,7 @@ function lobby(){panel('lobby');$('roomcode').textContent=net.code;const all=[{i
 function enter(){state='play';net.menu=false;volume();$('menu').hidden=true;document.body.classList.add('playing');if(!touch())lock()}
 const WHY={4004:'Não achei essa sala. Confira o código.',4003:'Essa sala já tem 4 jogadores.'};
 function connect(code){
- const old=net.ws;net.ws=null;old?.close();net.code=code;let ws;try{ws=new WebSocket(SERVER.replace(/^http/,'ws')+'/room/'+code+'?n='+net.name)}catch{return failed()}net.ws=ws;net.last=performance.now();
+ const old=net.ws;net.ws=null;old?.close();net.code=code;let ws;try{ws=new WebSocket(SERVER.replace(/^http/,'ws')+'/room/'+code+'?n='+net.name+(net.on&&(state==='play'||state==='won')?'&in=1':''))}catch{return failed()}net.ws=ws;net.last=performance.now();
  ws.onmessage=e=>{if(net.ws!==ws)return;net.last=performance.now();if(e.data==='pong')return;let m;try{m=JSON.parse(e.data)}catch{return}
   if(m.t==='hi'){[...mates.keys()].forEach(dropMate);net.id=m.id;net.host=m.host;net.tries=0;net.on=true;net.heard=performance.now();net.out=[];net.world=[];net.hits=[];recolor(m.id);m.peers.forEach(addMate);if(document.hidden)send({t:'away',v:true});if(state!=='play'){if(state!=='won')menu('Sala criada','Passe o código para os amigos. Até 4 jogadores.','');if(!hosting())$('ttl').textContent='Você entrou!';lobby()}else say('Conexão de volta')}
   else if(m.t==='join'){addMate(m);if(hosting()&&(state==='play'||state==='won'))syncTo(m.id);if(state==='play')say(NAMES[mates.get(m.id).name]+' entrou!');else lobby()}

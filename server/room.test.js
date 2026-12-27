@@ -3,15 +3,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const BASE = process.env.SERVER || 'http://127.0.0.1:8787';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LAG = process.env.SERVER ? 800 : 0; // a deployed server is a real network away
+const wait = (ms) => sleep(ms + LAG);
 const newRoom = async () => (await (await fetch(BASE + '/new')).json()).code;
 
-async function join(code, name = 0) {
-  const ws = new WebSocket(`${BASE.replace('http', 'ws')}/room/${code}?n=${name}`);
+async function join(code, name = 0, extra = '') {
+  const ws = new WebSocket(`${BASE.replace('http', 'ws')}/room/${code}?n=${name}${extra}`);
   const p = { ws, got: [], send: (m) => ws.send(JSON.stringify(m)), last: (t) => p.got.filter((m) => m.t === t).at(-1) };
   p.closed = new Promise((r) => { ws.onclose = (e) => { p.done = true; r(e.code); }; });
   ws.onmessage = (e) => p.got.push(JSON.parse(e.data));
-  await Promise.race([p.closed, (async () => { while (!p.done && !p.last('hi')) await wait(10); })()]);
+  await Promise.race([p.closed, (async () => { while (!p.done && !p.last('hi')) await sleep(10); })()]);
   return p;
 }
 
@@ -130,6 +132,37 @@ test('during a match a newcomer hosts only after receiving it', async () => {
   assert.equal(a.last('sync'), undefined);
   assert.equal(b.last('sync').w, 6);
   assert.equal(b.last('host').id, 2);
+  [a, b].forEach((p) => p.ws.close());
+});
+
+test('a host that reconnects mid-match hosts again even if its old connection lingers', async () => {
+  const code = await newRoom();
+  const a = await join(code);
+  a.send({ t: 'go', l: [] });
+  a.send({ t: 'away', v: true });
+  await wait(80);
+  const b = await join(code, 0, '&in=1');
+  await wait(80);
+  assert.equal(b.last('host').id, 2);
+  [a, b].forEach((p) => p.ws.close());
+});
+
+test('a newcomer takes over when the absent host never hands over, and can still receive the match', async () => {
+  const code = await newRoom();
+  const a = await join(code);
+  a.send({ t: 'go', l: [] });
+  a.send({ t: 'away', v: true });
+  await wait(80);
+  const b = await join(code);
+  const ping = setInterval(() => b.ws.send('ping'), 3000);
+  const parse = b.ws.onmessage;
+  b.ws.onmessage = (e) => e.data !== 'pong' && parse(e);
+  await wait(21000);
+  clearInterval(ping);
+  assert.equal(b.last('host').id, 2);
+  a.send({ t: 'sync', to: 2, w: 6 });
+  await wait(80);
+  assert.equal(b.last('sync').w, 6);
   [a, b].forEach((p) => p.ws.close());
 });
 

@@ -10,6 +10,7 @@ const FLOOD_PER_SECOND = 200;
 const SILENT_MS = 5000; // the game pings every 3 s
 const GONE_MS = 15 * 1000;
 const GONE_AWAY_MS = 5 * 60 * 1000; // hidden tabs do not ping
+const TAKEOVER_MS = 20 * 1000; // how long a newcomer waits for an absent host to hand over the match
 const EMPTY_ROOM_MS = 10 * 60 * 1000;
 const NAMES = 12; // players pick a name by index: no free text ever reaches other players
 const LETTERS = 'BCDFGJKLMNPRSTVXZ'; // no vowels, so codes never spell a word
@@ -61,6 +62,11 @@ export class Room extends DurableObject {
 
   async alarm() {
     await this.sweep();
+    if (this.waiting()) {
+      // Nobody handed the match over: let the people who are here run the room.
+      for (const p of this.players()) if (!p.away) this.update(p.ws, { in: true });
+      this.elect();
+    }
     // Occupied: look again later, in case a socket vanishes without a close event.
     if (this.players().length) await this.ctx.storage.setAlarm(Date.now() + EMPTY_ROOM_MS);
     else await this.ctx.storage.deleteAll();
@@ -106,15 +112,17 @@ export class Room extends DurableObject {
     if (players.length >= MAX_PLAYERS) return refuse(4003, 'room is full');
 
     const id = [1, 2, 3, 4].find((n) => !players.some((p) => p.id === n));
-    const name = Math.min(NAMES - 1, Math.max(0, Number(new URL(request.url).searchParams.get('n')) | 0));
+    const query = new URL(request.url).searchParams;
+    const name = Math.min(NAMES - 1, Math.max(0, Number(query.get('n')) | 0));
     const hosting = !players.some((p) => p.host);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ id, name, away: false, host: hosting, at: Date.now() });
+    server.serializeAttachment({ id, name, away: false, host: hosting, at: Date.now(), in: query.get('in') === '1' }); // in: reconnecting mid-match
     this.seen.set(id, Date.now());
     const all = this.players();
     this.send(server, { t: 'hi', id, host: all.find((p) => p.host)?.id, peers: all.filter((p) => p.id !== id).map(({ id, name, away }) => ({ id, name, away })) });
     this.broadcast({ t: 'join', id, name }, server);
     this.elect(); // the host may be away: someone who is here should run the game
+    if (this.waiting()) await this.ctx.storage.setAlarm(Date.now() + TAKEOVER_MS);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -125,6 +133,12 @@ export class Room extends DurableObject {
   broadcast(message, except) {
     const text = JSON.stringify(message);
     for (const p of this.players(except)) this.send(p.ws, text);
+  }
+
+  // Someone is here, but the host is away and nobody present has the match.
+  waiting() {
+    const players = this.players();
+    return !!players.find((p) => p.host)?.away && players.some((p) => !p.away);
   }
 
   update(ws, change) {
