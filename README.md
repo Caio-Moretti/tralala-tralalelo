@@ -2,6 +2,20 @@
 
 A 3D third-person shooter that runs in the browser, on desktop and on phones. Survive ten waves of zombies and flying sharks in a rainy abandoned city, then beat Tung Tung Sahur and the giant Tralalero Tralala.
 
-Designed by Gabriel. Everything lives in `index.html`; Three.js r128 loads from cdnjs.
+Play alone, or with up to 3 friends using a 4-letter room code.
+
+Designed by Gabriel. The game lives in `index.html`; Three.js r128 loads from cdnjs.
 
 Run locally with `python3 -m http.server` and open http://localhost:8000.
+
+## Multiplayer
+
+`server/` is a small Cloudflare Worker with one Durable Object per room. It only relays messages. One player (the host) runs the enemies and sends snapshots; every other game shows them, reports hits, and decides alone when its own player is hurt. If the host leaves or freezes, the server picks another player. Names come from a fixed list and there is no chat.
+
+```
+cd server
+npm install
+npm run dev      # local server on :8787, used automatically when the game runs on localhost
+npm test         # needs the local server running
+npm run deploy   # then set SERVER in index.html to the deployed address
+```

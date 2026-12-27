@@ -136,11 +136,16 @@ export class Room extends DurableObject {
       // Players report a frozen host; trust it only if the server has not heard from the host either.
       const host = this.players().find((p) => p.host);
       if (host && !host.away && now - (this.seen.get(host.id) || 0) > SILENT_MS) {
-        this.update(host.ws, { away: true });
+        this.update(host.ws, { away: 'silent' });
         this.broadcast({ t: 'away', id: host.id, v: true });
         this.elect();
       }
       return;
+    }
+    if (me.away === 'silent') {
+      // It was only slow or frozen, and is talking again.
+      this.update(ws, { away: false });
+      this.broadcast({ t: 'away', id: me.id, v: false }, ws);
     }
     if (!RELAYED.has(m.t) || (HOST_ONLY.has(m.t) && !me.host)) return;
     m.f = me.id;
@@ -161,6 +166,9 @@ export class Room extends DurableObject {
     if (!this.players(ws).length) await this.ctx.storage.setAlarm(Date.now() + EMPTY_ROOM_MS);
   }
 
-  async webSocketClose(ws) { await this.leave(ws); }
+  async webSocketClose(ws) {
+    try { ws.close(1000, 'bye'); } catch {} // answer the closing handshake, or the player waits forever
+    await this.leave(ws);
+  }
   async webSocketError(ws) { await this.leave(ws); }
 }
