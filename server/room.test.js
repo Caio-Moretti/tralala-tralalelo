@@ -60,15 +60,23 @@ test('host moves when the host leaves or goes away, and a freed place can be use
   [a, c, d].forEach((p) => p.ws.close());
 });
 
-test('a silent host is replaced only after the server also stops hearing from it', async () => {
+test('a silent host is replaced only after the server also stops hearing from it, and a pinging one is kept', async () => {
   const code = await newRoom();
   const [a, b] = [await join(code), await join(code)];
+  const kept = await newRoom();
+  const [c, d] = [await join(kept), await join(kept)];
+  const ping = setInterval(() => c.ws.send('ping'), 1000);
+  c.ws.onmessage = null;
   b.send({ t: 'silent' });
   await wait(100);
   assert.equal(b.last('host'), undefined);
-  await wait(3600);
+  await wait(5200);
   b.send({ t: 'silent' });
+  d.send({ t: 'silent' });
   await wait(150);
+  clearInterval(ping);
+  assert.equal(d.last('host'), undefined);
+  [c, d].forEach((p) => p.ws.close());
   assert.equal(b.last('host').id, 2);
   [a, b].forEach((p) => p.ws.close());
 });
@@ -77,11 +85,43 @@ test('garbage and floods do not break the room', async () => {
   const code = await newRoom();
   const [a, b] = [await join(code), await join(code)];
   a.ws.send('not json'); a.ws.send('null'); a.send({ t: 'nope' });
-  for (let i = 0; i < 200; i++) a.send({ t: 'p', i });
+  for (let i = 0; i < 150; i++) a.send({ t: 'p', i });
   await wait(300);
   const n = b.got.filter((m) => m.t === 'p').length;
   assert.ok(n > 0 && n <= 120, `relayed ${n}`);
   a.ws.send('x'.repeat(30000));
   assert.equal(await a.closed, 1009);
   b.ws.close();
+});
+
+test('a flooder is disconnected and the room gets a new host', async () => {
+  const code = await newRoom();
+  const [a, b] = [await join(code), await join(code)];
+  for (let i = 0; i < 1000; i++) a.send({ t: 'p', i });
+  assert.equal(await a.closed, 1008);
+  await wait(100);
+  assert.equal(b.last('host').id, 2);
+  b.ws.close();
+});
+
+test('someone who joins while the host is away becomes the host', async () => {
+  const code = await newRoom();
+  const a = await join(code);
+  a.send({ t: 'away', v: true });
+  await wait(80);
+  const b = await join(code);
+  await wait(80);
+  assert.equal(b.last('host').id, 2);
+  [a, b].forEach((p) => p.ws.close());
+});
+
+test('dead connections give their place back', async () => {
+  const code = await newRoom();
+  const dead = [];
+  for (let i = 0; i < 4; i++) dead.push(await join(code));
+  await wait(15500);
+  const e = await join(code);
+  assert.equal(e.last('hi')?.id, 1);
+  assert.equal(e.last('hi').peers.length, 0);
+  e.ws.close();
 });

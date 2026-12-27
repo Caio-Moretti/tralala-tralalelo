@@ -6,7 +6,10 @@ import { DurableObject } from 'cloudflare:workers';
 const MAX_PLAYERS = 4;
 const MAX_BYTES = 24 * 1024;
 const MAX_PER_SECOND = 60;
-const SILENT_MS = 3500;
+const FLOOD_PER_SECOND = 200;
+const SILENT_MS = 5000; // the game pings every 3 s
+const GONE_MS = 15 * 1000;
+const GONE_AWAY_MS = 5 * 60 * 1000; // hidden tabs do not ping
 const EMPTY_ROOM_MS = 10 * 60 * 1000;
 const NAMES = 12; // players pick a name by index: no free text ever reaches other players
 const LETTERS = 'BCDFGJKLMNPRSTVXZ'; // no vowels, so codes never spell a word
@@ -14,14 +17,18 @@ const HOST_ONLY = new Set(['s', 'go', 'sync']);
 const RELAYED = new Set(['p', ...HOST_ONLY]);
 
 const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+const LOCAL = new Set(['127.0.0.1', '::1', 'local']); // only possible in local development
+const allowed = async (limiter, request) => {
+  const ip = request.headers.get('cf-connecting-ip') || 'local';
+  return !limiter || LOCAL.has(ip) || (await limiter.limit({ key: ip })).success;
+};
 const json = (body, status = 200) => Response.json(body, { status, headers });
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/new') {
-      const ip = request.headers.get('cf-connecting-ip') || 'local';
-      if (env.NEW_ROOMS && !(await env.NEW_ROOMS.limit({ key: ip })).success) return json({ error: 'slow down' }, 429);
+      if (!(await allowed(env.NEW_ROOMS, request))) return json({ error: 'slow down' }, 429);
       for (let i = 0; i < 6; i++) {
         const code = [...crypto.getRandomValues(new Uint8Array(4))].map((n) => LETTERS[n % LETTERS.length]).join('');
         if (await env.ROOMS.getByName(code).reserve()) return json({ code });
@@ -29,7 +36,10 @@ export default {
       return json({ error: 'no free code' }, 503);
     }
     const code = pathname.match(/^\/room\/([A-Z]{4})$/)?.[1];
-    if (code && request.headers.get('upgrade') === 'websocket') return env.ROOMS.getByName(code).fetch(request);
+    if (code && request.headers.get('upgrade') === 'websocket') {
+      if (!(await allowed(env.JOINS, request))) return json({ error: 'slow down' }, 429);
+      return env.ROOMS.getByName(code).fetch(request);
+    }
     return json({ ok: true });
   },
 };
@@ -50,8 +60,10 @@ export class Room extends DurableObject {
   }
 
   async alarm() {
-    if (this.players().length) return;
-    await this.ctx.storage.deleteAll();
+    await this.sweep();
+    // Occupied: look again later, in case a socket vanishes without a close event.
+    if (this.players().length) await this.ctx.storage.setAlarm(Date.now() + EMPTY_ROOM_MS);
+    else await this.ctx.storage.deleteAll();
   }
 
   // Sockets keep their player data attached, so it survives hibernation.
@@ -63,6 +75,24 @@ export class Room extends DurableObject {
       .sort((a, b) => a.id - b.id);
   }
 
+  // Last sign of life: a message, an auto-answered ping, or joining. Works after hibernation too.
+  lastSeen(p) {
+    return Math.max(this.seen.get(p.id) || 0, this.ctx.getWebSocketAutoResponseTimestamp(p.ws)?.getTime() || 0, p.at || 0);
+  }
+
+  // Closing only starts a handshake the other side may never answer, so free the place right away.
+  async kick(ws, code, reason) {
+    try { ws.close(code, reason); } catch {}
+    await this.leave(ws);
+  }
+
+  async sweep() {
+    this.swept = Date.now();
+    for (const p of this.players()) {
+      if (this.swept - this.lastSeen(p) > (p.away === true ? GONE_AWAY_MS : GONE_MS)) await this.kick(p.ws, 4000, 'gone');
+    }
+  }
+
   async fetch(request) {
     const { 0: client, 1: server } = new WebSocketPair();
     const refuse = (code, reason) => {
@@ -71,6 +101,7 @@ export class Room extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     };
     if (!(await this.ctx.storage.get('open'))) return refuse(4004, 'no such room');
+    await this.sweep();
     const players = this.players();
     if (players.length >= MAX_PLAYERS) return refuse(4003, 'room is full');
 
@@ -78,11 +109,12 @@ export class Room extends DurableObject {
     const name = Math.min(NAMES - 1, Math.max(0, Number(new URL(request.url).searchParams.get('n')) | 0));
     const hosting = !players.some((p) => p.host);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ id, name, away: false, host: hosting });
+    server.serializeAttachment({ id, name, away: false, host: hosting, at: Date.now() });
     this.seen.set(id, Date.now());
     const all = this.players();
     this.send(server, { t: 'hi', id, host: all.find((p) => p.host)?.id, peers: all.filter((p) => p.id !== id).map(({ id, name, away }) => ({ id, name, away })) });
     this.broadcast({ t: 'join', id, name }, server);
+    this.elect(); // the host may be away: someone who is here should run the game
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -111,14 +143,19 @@ export class Room extends DurableObject {
     this.broadcast({ t: 'host', id: next.id }, except);
   }
 
-  webSocketMessage(ws, data) {
-    if (typeof data !== 'string' || data.length > MAX_BYTES) return ws.close(1009, 'too big');
+  async webSocketMessage(ws, data) {
     const me = ws.deserializeAttachment();
+    if (!me?.id) return;
+    if (typeof data !== 'string' || data.length > MAX_BYTES) return this.kick(ws, 1009, 'too big');
     const now = Date.now();
     const second = Math.floor(now / 1000);
     const rate = this.rate.get(me.id);
-    if (rate?.[0] === second) { if (++rate[1] > MAX_PER_SECOND) return; } else this.rate.set(me.id, [second, 1]);
+    if (rate?.[0] === second) {
+      if (++rate[1] > FLOOD_PER_SECOND) return this.kick(ws, 1008, 'flood');
+      if (rate[1] > MAX_PER_SECOND) return;
+    } else this.rate.set(me.id, [second, 1]);
     this.seen.set(me.id, now);
+    if (now - (this.swept || 0) > 5000) await this.sweep();
 
     let m;
     try { m = JSON.parse(data); } catch { return; }
@@ -135,7 +172,7 @@ export class Room extends DurableObject {
     if (m.t === 'silent') {
       // Players report a frozen host; trust it only if the server has not heard from the host either.
       const host = this.players().find((p) => p.host);
-      if (host && !host.away && now - (this.seen.get(host.id) || 0) > SILENT_MS) {
+      if (host && !host.away && now - this.lastSeen(host) > SILENT_MS) {
         this.update(host.ws, { away: 'silent' });
         this.broadcast({ t: 'away', id: host.id, v: true });
         this.elect();
