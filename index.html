@@ -734,7 +734,7 @@ function flyShells(dt){for(const q of shells){const w=GUNS[q.gun],l=w.sp*dt;q.t-
 let crocs=[];const crocG=model('croc'),jawG=model('crocjaw');
 function hatch(p,d,ghost,k,tung){if(crocs.length>7)return;if(tung)return sahur(p,d,ghost,k);const m=new T.Group(),b=mesh(crocG),j=mesh(jawG);j.position.set(0,.26,.42);m.add(b,j);m.scale.setScalar(1.35);m.position.copy(p).y-=.4;scene.add(m);crocs.push({m,j,p:m.position,v:d.clone().normalize().multiplyScalar(24).add(V(0,3.5,0)),t:14,ghost,k,cool:0,side:0,turn:1,air:true,face:Math.atan2(d.x,d.z),bite:0,walk:0});tone(110,60,.5,.3,'sawtooth')}
 // Tung Tung Sahur on our side: faster than anything in the city, one blow for each zombie. He goes for the zombies first and stops when none are left or after TUNGT seconds
-const TUNGT=25,TUNGV=30,prey=s=>s.zed&&!isBoss(s)&&s.kind!=='pt';
+const TUNGT=40,TUNGV=30,prey=s=>s.zed&&!isBoss(s)&&s.kind!=='pt';
 function chant(p){if(document.hidden)return;const n=nearby(p);[0,.17,.34].forEach(t=>setTimeout(()=>{tone(165,62,.2,.5*n,'sine');hiss(.05,900,.2*n)},t*1000));for(const[t,a,b,l]of[[.56,300,340,.13],[.7,350,190,.5]])setTimeout(()=>{tone(a,b,l,.13*n,'sawtooth');tone(a*2.02,b*2.02,l,.05*n,'square')},t*1000)}
 function sahur(p,d,ghost,k){const g=tungModel();g.scale.setScalar(.72);g.position.copy(p).y-=.6;g.traverse(o=>{if(o.isMesh)o.castShadow=true});crocs.push({m:g,tung:1,p:g.position,v:d.clone().normalize().multiplyScalar(24).add(V(0,3.5,0)),t:TUNGT+4,ghost,k,cool:0,side:0,turn:1,air:true,face:Math.atan2(d.x,d.z),bite:0,walk:0,idle:0});chant(p)}
 // the blow: everybody around him goes flying
