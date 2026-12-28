@@ -164,7 +164,7 @@ const GUNS=[
  {n:'Escopeida',dmg:135,boom:6.8,fire:1,rate:.8,mag:6,res:18,max:36,rel:1.9,sp:64,svg:'M2 16l22-6h64v4H62v5H42l-3-3h-6l-5 6-14 1-10 3z'},
  {n:'Bazuca',dmg:430,boom:9,fire:1,rate:1,mag:1,res:4,max:10,rel:2,sp:42,svg:'M2 7l10 3h66v-2h8v12h-8v-2H54v10h-5V18H38l-3 12h-6l2-12H12L2 21z'},
  {n:'Machado',dmg:175,rate:.6,mag:0,res:0,max:0,rel:0,melee:5.2,svg:'M8 30L58 12 56 6c8-6 18-6 26-2-6 6-8 12-6 20-8-2-12-4-15-8L10 35z'},
- {n:'Pum',dmg:0,fart:22,rate:.75,mag:4,res:16,max:32,rel:1.3,svg:'M4 13h12v-1a11 10 0 0 1 22 0v3h16l24-12v29L54 21H40l-4 3h-9l-3 10h-8l3-11H4z'},
+ {n:'Arma de peido',dmg:0,fart:22,rate:.75,mag:4,res:16,max:32,rel:1.3,svg:'M4 13h12v-1a11 10 0 0 1 22 0v3h16l24-12v29L54 21H40l-4 3h-9l-3 10h-8l3-11H4z'},
  {n:'Duas Glocks',dmg:24,rate:.13,mag:34,res:Infinity,max:Infinity,rel:1.2,spread:.014,c:'#ffb3e6',w:.8,dual:1,svg:'M4 3h34v7H22l-2 3h-5l2 9H9L6 11H4zM48 14h38v8H68l-2 3h-6l2 10h-9l-3-13h-2z'},
  {n:'Bazuca de crocodilo',short:'Croco',dmg:240,croc:1,rate:1.1,mag:1,res:3,max:6,rel:2.2,sp:24,svg:'M2 9h44l6-5h10l4 4 22 3v3l-22 1 22 2v3l-26 3H50v8h-5v-8H34l-3 10h-6l2-10H12L2 26z'},
  {n:'Mini Uzi',dmg:13,rate:.052,mag:32,res:192,max:320,rel:1.1,spread:.034,c:'#ffd23f',w:.6,svg:'M12 9h44v3h16v4H56v4H42l2 15h-9l-3-15h-6l-2 4h-6l2-4h-8z'},
@@ -870,8 +870,7 @@ const GEAR={capacete:['Capacete','protege 15%'],colete:['Colete à prova de bala
 let loot=[],bars=[],nades=[];const touch=()=>document.body.classList.contains('touch');
 const nadeG=model('grenade'),gasG=model('gascan'),haloM=new T.MeshBasicMaterial({color:'#ffe27a',transparent:true,opacity:.45,side:T.DoubleSide,depthWrite:false});
 const gearG={capacete:[-1.9,1.9],colete:[-1.12,1.2],armadura:[-1.15,1.3],'máscara':[-1.77,1.9],'calça':[.4,1.1],bota:[1,1.1]};
-const beamG=(()=>{const g=new T.CylinderGeometry(.5,.32,46,12,6,true).translate(0,23,0),p=g.attributes.position,c=new Float32Array(p.count*3);for(let i=0;i<p.count;i++){const k=(1-p.getY(i)/46)**1.3;c.set([k,k*.82,k*.35],i*3)}g.setAttribute('color',new T.BufferAttribute(c,3));return g})(),beamM=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.62,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,fog:false});
-function put3(k,x,z,geo,sc,dy=0,y=0){const g=new T.Group(),m=mesh(geo),h=new T.Mesh(ringG,haloM);m.scale.setScalar(sc);m.position.y=dy*sc;h.rotation.x=-Math.PI/2;h.position.y=-.95;h.scale.setScalar(.9);g.add(m,h);if(typeof k==='number'&&y<50){const b=new T.Mesh(beamG,beamM);b.position.y=-.9;g.add(b)}g.position.set(x,y+1,z);scene.add(g);loot.push({k,g,p:g.position,y})}
+function put3(k,x,z,geo,sc,dy=0,y=0){const g=new T.Group(),m=mesh(geo),h=new T.Mesh(ringG,haloM);m.scale.setScalar(sc);m.position.y=dy*sc;h.rotation.x=-Math.PI/2;h.position.y=-.95;h.scale.setScalar(.9);g.add(m,h);g.position.set(x,y+1,z);scene.add(g);loot.push({k,g,p:g.position,y})}
 const pair={};for(const[k,n]of[['calça','pants'],['bota','boot']])pair[k]=bake([mo(n,[-.3,0,0]),mo(n,[.3,0,0])]);
 function stock(){loot.forEach(q=>scene.remove(q.g));loot=[];
  for(const[i,x,z,k,u]of[[1,-22,22,1.9],[6,-24.4,20,2],[2,22,22,1.5],[5,19.6,20,2],[0,-2.4,42,2],[12,-24.4,42,2.4],[8,-22,-22,1.5],[9,22,-22,2],[10,66,-44,2.4,1],[13,-46.4,-2,1.7],[14,41.6,20,1.7],[15,110,110,1.7,1],[16,44,44,1.6]])if(!P.own[i])put3(i,x,z,heldG[i],k,i===2||i===8||i===14?-.35:0,u?UPPER:0);
@@ -1690,9 +1689,10 @@ function animate(dt){
 }
 const last={},put=(k,v,fn)=>{if(last[k]!==v){last[k]=v;fn(v)}},mc=$('map').getContext('2d');
 function palHud(){put('pals',den.saved&&state!=='menu'?crewB.map(q=>(q.lost?'x':q.down?'d'+Math.ceil(q.left):Math.ceil(q.hp/2))).join()+'|'+mates.size:'',v=>{const e=$('pals');e.hidden=!v;if(!v)return;e.style.setProperty('--m',mates.size);e.replaceChildren(...crewB.map(q=>{const d=document.createElement('div'),n=document.createElement('span'),b=document.createElement('u'),i=document.createElement('i');n.textContent=q.n;i.style.width=(q.lost?0:q.down?q.left/HELP*100:q.hp)+'%';d.className=q.lost?'lost':q.down?'fell':q.hp<=30?'low':'';b.append(i);d.append(n,b);if(q.lost||q.down){const t=document.createElement('small');t.textContent=q.lost?'morreu':'caiu!';d.append(t)}return d}))})}
-let wayTo=null;
+// when a weapon is within NEAR metres a sign says which one, how far and which way. Farther off only the star on the map helps
+const NEAR=24;let wayTo=null;
 function wayHud(){const e=$('way'),L=P.p.y<50&&!P.down&&!P.hide&&wave<WAVES&&state==='play'&&!sheet&&!(P.fly>0)?loot.filter(q=>typeof q.k==='number'&&q.y<50):[],far=q=>gap(q.p,P.p)+(q.y>3&&P.p.y<3?8:0);let b=null;for(const q of L)if(!b||far(q)<far(b))b=q;if(b&&L.includes(wayTo)&&far(wayTo)<far(b)+6)b=wayTo;wayTo=b;
- put('way',b?b.k:-1,v=>{e.hidden=v<0;if(v<0)return;e.querySelector('path').setAttribute('d',GUNS[v].svg);e.querySelector('b').textContent=GUNS[v].n});if(!b)return;
+ if(b&&gap(b.p,P.p)>NEAR)b=null;put('way',b?b.k:-1,v=>{e.hidden=v<0;if(v<0)return;e.querySelector('path').setAttribute('d',GUNS[v].svg);e.querySelector('b').textContent=GUNS[v].n});if(!b)return;
  const d=Math.round(gap(b.p,P.p)),up=b.y>3;put('wayd',d+(up&&P.p.y<3?' m, suba a escada':!up&&P.p.y>3?' m, andar de baixo':' m'),v=>e.querySelector('small').textContent=v);
  const W=innerWidth,H=innerHeight,T1=touch(),v=b.p.clone().setY(b.y+2.3).project(cam),back=v.z>1;let x=(back?-v.x:v.x)*W/2,y=(back?H:-v.y*H/2);const tall=H>W,x0=T1?W*(tall?.24:.2):110,x1=T1?W*(tall?.76:.66):W-110,y0=T1?H*(tall?.34:.36):H*.24,y1=T1?H*(tall?.5:.44):H*.68,X=clamp(x+W/2,x0,x1),Y=clamp(y+H/2,y0,y1),off=back||Math.abs(X-x-W/2)+Math.abs(Y-y-H/2)>2,ar=e.querySelector('i');
  e.style.transform=`translate(${Math.round(X)}px,${Math.round(Y)}px) translate(-50%,-50%)`;ar.style.transform=`rotate(${off?Math.atan2(y+H/2-Y,x+W/2-X):Math.PI/2}rad)`}
