@@ -12,16 +12,136 @@ def b(c, p, s, r=(0, 0, 0), bev=.15, seg=1):
     return box(c, p, s, r, bev, seg)
 
 
-def lowbody(rust=.9):
-    def arch(c, r=.52, y=.42):
-        return [(c + r * math.cos(a), max(.3, y + r * math.sin(a))) for a in np.linspace(math.pi, 0, 9)]
-    low = [(-2.1, .42), *arch(-1.4), *arch(1.4), (2.08, .42), (2.12, .62), (2.04, .84), (1.6, .93), (.95, .97), (-1.75, .99), (-2.05, .95), (-2.12, .7)]
-    g = blend([plate('T1', low, 1.96, .09, res=3)], .05, 2100, 'T1', 1)
+CHROME, GLOSS, SATIN = 8, 9, 7  # slots without a tint: the game reads them as how strongly the surface mirrors the street
+
+
+def shiny(g, k=GLOSS):
+    g.K[:] = k
+    return g
+
+
+def finish(parts):
+    """Bare steel, lamps and dark glass mirror the street too."""
+    out = list(flat_list(parts))
+    for g in out:
+        for cols, k in (((STEEL, '#8d979b', '#d2a03c'), CHROME), (('#2b4650', '#eaf6ff', '#3f5d68', RED, AMBER), GLOSS), (('#1d2225', '#2a3134'), SATIN)):
+            for c in cols:
+                g.K[(np.abs(g.C - rgb(c)).max(1) < 1e-6) & (g.W == 0)] = k
+    return out
+
+
+# ---- car body: one analytic skin, so seams, trims and lamps can lie exactly on it
+AXLE, ARCH = (1.4, -1.4), .47
+
+
+def half(y, z):
+    y, z = np.asarray(y, float), np.asarray(z, float)
+    w = np.interp(y, [.28, .34, .46, .6, .7, .745, .8, .9, .99], [.84, .9, .935, .955, .968, .972, .95, .93, .9])
+    for c in AXLE:
+        w = w + .024 * smooth(.66, .5, np.hypot(z - c, y - .42))
+    return w * (1 - .13 * smooth(1.35, 2.15, z) - .09 * smooth(1.4, 2.15, -z))
+
+
+def top(z):
+    return np.interp(z, [-2.12, -2.02, -1.9, -1, .95, 1.3, 1.7, 1.95, 2.12], [.9, .955, .975, .985, .985, .965, .915, .87, .8])
+
+
+def bow(x, z):
+    """Nose and tail are curved seen from above."""
+    q = (np.asarray(x, float) / .9) ** 2
+    return z - .1 * q * smooth(1.5, 2.12, z) + .07 * q * smooth(1.5, 2.12, -z)
+
+
+def crease(g, kind, deg=38):
+    """Split vertices where faces meet sharply or change kind, so edges stay crisp."""
+    a, b, c = (g.V[g.F[:, i]] for i in range(3))
+    n = np.cross(b - a, c - a)
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    lim, at = math.cos(math.radians(deg)), {}
+    for f, t in enumerate(g.F):
+        for q in t:
+            at.setdefault(int(q), []).append(f)
+    F, src = g.F.copy(), []
+    for v, fs in at.items():
+        groups = []
+        for f in fs:
+            hit = [q for q in groups if any(kind[f] == kind[e] and n[f] @ n[e] > lim for e in q)]
+            groups = [q for q in groups if q not in hit] + [sum(hit, []) + [f]]
+        for q in groups:
+            for f in q:
+                F[f][g.F[f] == v] = len(src)
+            src.append((v, kind[q[0]]))
+    i = np.array([q[0] for q in src])
+    r = Geo(g.V[i], F, "T1")
+    return r, np.array([q[1] for q in src])
+
+
+def carve(g, tools):
+    o = g.obj()
+    made = []
+    for t in tools:
+        q = t.obj()
+        m = o.modifiers.new('b', 'BOOLEAN')
+        m.operation, m.object, m.solver = 'DIFFERENCE', q, 'EXACT'
+        made.append(q)
+    r = weld(take(o))
+    for q in made:
+        me = q.data
+        bpy.data.objects.remove(q)
+        bpy.data.meshes.remove(me)
+    return r
+
+
+def shell():
+    zs = np.unique(np.round(np.concatenate([np.linspace(-2.12, 2.12, 45), [-2.1, -2.07, 2.07, 2.1]]), 3))
+    rings = []
+    for z in zs:
+        t = float(top(z))
+        e = .035 * (1 - smooth(0, .05, 2.12 - abs(z)))
+        ys = .28 + (t - .045 - .28) * np.array([0, .06, .16, .28, .4, .52, .62, .69, .76, .86, 1])
+        side = [(float(half(y, z)) - e, y) for y in ys]
+        w = side[-1][0]
+        side += [(w - .012, t - .02), (w - .035, t - .006), (w - .08, t), (w * .5, t + .006), (0, t + .008)]
+        side = [(x, y - e * (y > t - .05) + e * (y < .3)) for x, y in side]
+        full = side + [(-x, y) for x, y in side[-2::-1]] + [(0, .28 + e)]
+        rings.append([(x, y, float(bow(x, z))) for x, y in full])
+    g = grid(rings, 'T1')
+    drum = lambda k, c: lathe(DARK, [(1e-4, -.2), (ARCH, -.2), (ARCH, .2), (1e-4, .2)], 36).tf((k * .84, .42, c), (0, 0, math.pi / 2))
+    g = carve(g, [drum(k, c) for k in (-1, 1) for c in AXLE] + [box(DARK, (0, 1.25, -.5), (1.6, 1.5, 2.7), bev=0), box(DARK, (0, 1.2, 1.45), (1.42, 1.36, .92), bev=0)])
+    m = g.V[g.F].mean(1)
+    x, y, z = np.abs(m[:, 0]), m[:, 1], m[:, 2]
+    kind = np.zeros(len(m), int)
+    for c in AXLE:
+        kind[(np.hypot(z - c, y - .42) < ARCH + .004) & (x < half(y, z) - .004)] = 1
+    kind[(x < .803) & (z > -1.853) & (z < .853) & (y < .97)] = 2
+    kind[(x < .713) & (z > .985) & (z < 1.913) & (y < top(z) - .012)] = 1
+    kind[y < .3] = 1
+    g, k = crease(g, kind)
     x, y, z = g.V.T
-    g.V[:, 0] *= 1 - .1 * smooth(1.5, 2.2, np.abs(z)) - .05 * smooth(.75, 1.05, y)
-    if rust:
-        noise(g, '#7a4630', .42, 1.25, 1.9, rust)
-    g.mix('#6b5a48', smooth(.62, .3, y) * .7)
+    noise(g, '#7a4630', .3, 1.5, 2.1, .5)
+    g.mix(DARK, (y < .375) * .92)
+    g.mix('#141617', (k == 1) * 1.)
+    g.mix('#35302d', (k == 2) * 1.)
+    return g
+
+
+def ribbon(col, pts, w=.012, lift=.004, n=5):
+    """Flat strip on the side of the car along (z, y) points."""
+    P = []
+    for a, c in zip(pts, pts[1:]):
+        P += [np.array(a) + (np.array(c) - a) * t for t in np.linspace(0, 1, n, endpoint=False)]
+    P = np.array(P + [np.array(pts[-1])], float)
+    d = np.gradient(P, axis=0)
+    d /= np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+    s = np.stack([-d[:, 1], d[:, 0]], 1) * w / 2
+    V = []
+    for q in (P + s, P - s):
+        x = half(q[:, 1], q[:, 0]) + lift
+        V.append(np.stack([x, q[:, 1], bow(x, q[:, 0])], 1))
+    n = len(P)
+    g = Geo(np.concatenate(V), [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], col)
+    if g.normals()[:, 0].mean() < 0:
+        g.F = g.F[:, ::-1]
     return g
 
 
@@ -29,24 +149,60 @@ def wx(y):
     return .84 * (1 - .22 * smooth(1.0, 1.7, y))
 
 
+def roof():
+    zs = np.linspace(-1.43, .47, 17)
+    rings = []
+    for z in zs:
+        c = float(np.interp(z, [-1.43, -1.3, -.9, -.3, .1, .36, .47], [1.605, 1.655, 1.695, 1.71, 1.695, 1.655, 1.61]))
+        w = .672 - .03 * float(smooth(.2, .47, z)) - .03 * float(smooth(-1.1, -1.43, z))
+        xs = np.linspace(-1, 1, 13)
+        rings.append([(w * x, c - .05 * abs(x) ** 5, z) for x in xs] + [(w * x * .97, c - .055 - .02 * abs(x) ** 5, z) for x in xs[::-1]])
+    g = grid(rings, 'T1')
+    n = g.normals()
+    g, k = crease(g, (n[g.F][:, :, 1].mean(1) < -.3).astype(int), 50)
+    noise(g, '#7a4630', .4, 1.6, 2.1, .5)
+    g.mix('#8d877c', (k == 1) * 1.)
+    return g
+
+
 def carbody():
-    """Hatchback with an open cabin: pillars, roof, seats, dashboard and steering wheel."""
-    p = [lowbody()]
-    roof = blend([plate('T1', [(-1.36, 1.6), (-1.3, 1.67), (-.2, 1.71), (.36, 1.65), (.44, 1.6)], 1.32, .04, res=2)], .04, 420, 'T1', 1)
-    noise(roof, '#7a4630', .5, 1.4, 2.0, .7)
-    p.append(roof)
+    """Hatchback: pressed steel body with seams and trims, open cabin, engine bay, lamps."""
+    p, INK = [shell(), roof()], '#15181a'
+    pillar = lambda col, a, c, r, sq: tube(col, [a, tuple((np.array(a) + c) / 2 + np.array([0, .012, 0])), c], [r, r * .92, r * .85], 8, 5, sq, False)
     for k in (-1, 1):
-        for a, c, r in (((wx(1.0), 1.0, 1.0), (wx(1.62), 1.63, .4), .035), ((wx(1.0), 1.0, -.57), (wx(1.64), 1.65, -.57), .04), ((wx(1.0), .98, -1.92), (wx(1.6), 1.62, -1.36), .05)):
-            p.append(rod('T1', (k * a[0], a[1], a[2]), (k * c[0], c[1], c[2]), r, seg=7))
-        p.append(rod('T1', (k * wx(1.62), 1.63, .4), (k * wx(1.6), 1.63, -1.36), .04, seg=7))
-        p += [b(DARK, (k * .985, .88, -.35), (.02, .035, .2), bev=.3), b(('T1', .55), (k * .985, .7, .02), (.008, .5, .015), bev=0), b(('T1', .55), (k * .985, .7, .92), (.008, .4, .015), bev=0)]
-        p += [ell('#fff0c4', (k * .66, .75, 2.02), (.2, .11, .08), (0, k * .25, 0), 14, 8), torus(STEEL, (k * .66, .75, 2.04), .2, .02, (math.pi / 2, 0, 0), 16, 4), b(RED, (k * .74, .82, -2.09), (.26, .15, .06), bev=.3), b(AMBER, (k * .74, .72, -2.095), (.2, .05, .06), bev=.3)]
-        # front seats
-        p += [b(SEAT, (k * .38, 1.0, -.1), (.5, .16, .5), bev=.4), b(SEAT, (k * .38, 1.24, -.36), (.48, .56, .15), (-.18, 0, 0), .4), b('#5a4e49', (k * .38, 1.5, -.43), (.24, .13, .1), (-.18, 0, 0), .4)]
-    p += [b(SEAT, (0, 1.0, -.95), (1.34, .16, .46), bev=.4), b(SEAT, (0, 1.2, -1.2), (1.34, .46, .15), (-.2, 0, 0), .4)]
-    p += [b('#2a2d2f', (0, 1.02, .72), (1.5, .16, .34), bev=.35), b('#e9e2d2', (.38, 1.08, .56), (.3, .08, .02), (-.5, 0, 0), .2), torus('#1b1d1e', (.38, 1.13, .38), .17, .022, (-1.05, 0, 0), 18, 6), rod('#1b1d1e', (.38, 1.13, .38), (.38, 1.04, .56), .022, seg=6), b('#1b1d1e', (.38, 1.13, .38), (.3, .03, .03), (-1.05, 0, 0))]
-    p += [b(DARK, (0, .72, 2.07), (.78, .15, .05), bev=.2)] + [b(STEEL, (0, .68 + i * .04, 2.1), (.74, .012, .02), bev=0) for i in range(3)]
-    return p + [rod(DARK, (-.62, 1.64, -.3), (-.68, 2.1, -.75), .01, seg=4), b(DARK, (.0, 1.53, .4), (.2, .06, .02), (.2, 0, 0), .3)]
+        q = lambda y, z: (k * wx(y), y, z)
+        p += [pillar('T1', q(.96, 1.02), q(1.63, .4), .045, (.8, 1)), pillar('T1', (k * .815, .95, -1.9), q(1.61, -1.37), .056, (.8, 1.25)), shiny(pillar(INK, q(.97, -.57), q(1.65, -.57), .042, (.55, 1)))]
+        # rubber round the windows, belt line
+        p += [rod(INK, q(1.0, .97), q(1.0, -1.88), .016, seg=6), rod(INK, (k * (wx(1.0) + .008), .995, .96), (k * (wx(1.62) + .008), 1.615, .39), .012, seg=5), rod(INK, (k * .668, 1.635, .4), (k * .665, 1.635, -1.36), .014, seg=5)]
+        side = [ribbon(INK, [(.9, .965), (.93, .62), (.87, .4), (-.5, .39), (-.6, .55), (-.6, .965)]), ribbon(INK, [(.88, .6), (-.86, .6)], .05, .012, 14), ribbon(INK, [(.88, .375), (-.88, .375)], .012, .006, 14)]
+        for c in AXLE:
+            side.append(ribbon(INK, [(c + (ARCH + .014) * math.cos(a), .42 + (ARCH + .014) * math.sin(a)) for a in np.linspace(-.2, math.pi + .2, 25)], .034, .008, 1))
+        side.append(ribbon(INK, [(1.93, .57), (1.99, .73)], .01))
+        side += [box('T1', (float(half(.86, -.42)) + .016, .86, -.42), (.022, .034, .2), bev=.4), b(INK, (float(half(.86, -.42)) + .001, .853, -.42), (.012, .06, .15), bev=.4)]
+        side += [box('T1', (.985, 1.06, .74), (.17, .12, .1), (0, -.15, 0), .4, 3), rod(INK, (.87, .985, .76), (.95, 1.03, .75), .02, seg=6), shiny(b('#a9bcc2', (.985, 1.06, .688), (.135, .085, .006), (0, -.15, 0), .1), CHROME)]
+        side.append(shiny(b(AMBER, (float(half(.74, 1.02)) + .006, .77, .98), (.014, .03, .07), bev=.3)))
+        # head lamp: housing, reflector, bulb, turn light; tail lamp in three bands
+        fz = lambda x: float(bow(x, 2.12))
+        rz = lambda x: float(bow(x, -2.12))
+        side += [b(INK, (.6, .73, fz(.6) - .02), (.42, .165, .07), (0, .16, 0), .3), shiny(b('#dfe6e6', (.57, .73, fz(.57) + .008), (.31, .125, .03), (0, .14, 0), .35), CHROME), shiny(ell('#fff6dc', (.56, .73, fz(.56) + .018), (.075, .052, .022), (0, .14, 0), 16, 8)),
+                 shiny(ell('#fff6dc', (.68, .73, fz(.68) + .012), (.03, .03, .018), (0, .2, 0), 12, 6)), shiny(b(AMBER, (.775, .73, fz(.775) + .005), (.075, .125, .035), (0, .32, 0), .35))]
+        side += [b(INK, (.68, .76, rz(.68) + .02), (.32, .2, .07), (0, -.12, 0), .25), shiny(b('#8f1f1c', (.68, .81, rz(.68) - .012), (.29, .075, .03), (0, -.12, 0), .35)), shiny(b('#c9372f', (.74, .73, rz(.74) - .01), (.17, .07, .03), (0, -.13, 0), .35)), shiny(b('#e8e2d6', (.595, .73, rz(.595) - .014), (.1, .07, .03), (0, -.1, 0), .35))]
+        side.append(b(INK, (.33, .985, .985), (.42, .012, .02), (0, .05, 0), .2))
+        p += side if k > 0 else [g.mirror() for g in side]
+        # front seats, down to the floor
+        p += [b(SEAT, (k * .38, .97, -.1), (.5, .2, .52), (-.06, 0, 0), .4, 2), b('#1f1d1c', (k * .38, .74, -.12), (.4, .3, .4)), b(SEAT, (k * .38, 1.24, -.38), (.48, .56, .15), (-.18, 0, 0), .42, 2), b('#5a4e49', (k * .38, 1.27, -.312), (.27, .42, .04), (-.18, 0, 0), .4), b(SEAT, (k * .38, 1.56, -.45), (.25, .14, .1), (-.18, 0, 0), .42, 2)] + [rod(STEEL, (k * .38 + e, 1.46, -.43), (k * .38 + e, 1.52, -.44), .009, seg=5) for e in (-.06, .06)]
+        p += [b('#4a4440', (k * .79, .78, .1), (.03, .32, 1.1), bev=.3), b(INK, (k * .76, .86, .12), (.04, .04, .3), bev=.3)]
+        p += [rod(INK, (k * .32 + .3 * k * 0 + .1, 1.0, .985), (k * .32 - .22, 1.035, .955), .009, seg=5)]
+    # rear bench, dashboard, dials, wheel, lever, inner mirror
+    p += [b(SEAT, (0, .95, -.95), (1.34, .22, .48), bev=.4, seg=2), b('#1f1d1c', (0, .68, -.98), (1.3, .34, .4)), b(SEAT, (0, 1.2, -1.22), (1.34, .5, .15), (-.2, 0, 0), .4, 2), b('#2b2826', (0, .93, -1.58), (1.5, .05, .55), bev=.2)]
+    p += [b('#24282a', (0, 1.0, .74), (1.56, .17, .34), bev=.4, seg=2), b(INK, (.38, 1.08, .6), (.4, .1, .12), (-.3, 0, 0), .4), shiny(b('#cfe3df', (.38, 1.082, .535), (.3, .06, .01), (-.35, 0, 0), .2)), b(INK, (0, .86, .62), (.32, .26, .14), (-.25, 0, 0), .2), shiny(b('#5fa9a0', (0, .92, .56), (.2, .05, .01), (-.25, 0, 0), .1)), *[ell(STEEL, (x, .83, .55), (.018, .018, .012), seg=8, rows=5) for x in (-.07, 0, .07)]]
+    p += [torus(INK, (.38, 1.13, .38), .17, .02, (-1.05, 0, 0), 24, 6), rod(INK, (.38, 1.13, .38), (.38, 1.02, .58), .024, seg=8), b(INK, (.38, 1.13, .38), (.3, .024, .035), (-1.05, 0, 0)), ell(INK, (.38, 1.135, .378), (.055, .03, .05), (-1.05, 0, 0), 12, 6), rod(STEEL, (0, .55, .2), (0, .86, .14), .012, seg=6), ell(INK, (0, .88, .135), (.03, .035, .03), seg=10, rows=6), b(INK, (0, 1.54, .39), (.22, .06, .02), (.2, 0, 0), .4)]
+    # engine bay
+    p += [b('#4a5052', (0, .68, 1.42), (.5, .34, .5), bev=.12), b('#8b2f2a', (0, .85, 1.42), (.3, .05, .46), bev=.3), *[rod(STEEL, (-.16, .8, 1.24 + i * .12), (-.34, .66, 1.24 + i * .12), .028, seg=8) for i in range(4)], b('#23282b', (.48, .74, 1.2), (.28, .22, .2), bev=.15), b('#d8c84a', (.42, .86, 1.2), (.05, .02, .05), bev=.2), b('#b9372f', (.54, .86, 1.2), (.05, .02, .05), bev=.2), b('#a9b1b2', (0, .69, 1.86), (1.0, .34, .06), bev=.1), cyl('#1d2022', (.34, .84, 1.55), (.13, .07, .13), seg=16), tube(INK, [(.1, .8, 1.66), (.05, .84, 1.76), (-.05, .78, 1.84)], [.035, .035, .035], 8, 7), ell('#dfe5dc', (-.52, .76, 1.7), (.11, .1, .1), seg=10, rows=6)]
+    # grille, badge, tail trim, exhaust, aerial
+    p += [b('#0e1011', (0, .73, 2.105), (.74, .15, .05), bev=.2)] + [b(STEEL, (0, .675 + i * .028, 2.134), (.72, .008, .012), bev=0) for i in range(5)] + [cyl(STEEL, (0, .735, 2.145), (.045, .02, .045), (math.pi / 2, 0, 0), 18), cyl(INK, (0, .735, 2.157), (.032, .008, .032), (math.pi / 2, 0, 0), 14)]
+    p += [b(INK, (0, .8, -2.125), (.5, .05, .02), bev=.3), b(STEEL, (0, .86, -2.12), (.3, .018, .02), bev=.3), cyl(STEEL, (0, .915, -2.09), (.03, .02, .03), (math.pi / 2, 0, 0), 14), rod(STEEL, (-.52, .3, -1.7), (-.52, .3, -2.2), .035, seg=12), cyl('#0a0b0b', (-.52, .3, -2.202), (.026, .004, .026), (math.pi / 2, 0, 0), 12)]
+    return p + [rod(INK, (-.5, 1.67, -1.1), (-.52, 2.05, -1.42), .008, seg=4), rod(INK, (.05, .985, -1.99), (.4, 1.03, -1.93), .01, seg=5)]
 
 
 def carglass():
@@ -69,21 +225,55 @@ def carglass():
 
 
 def wheel():
-    """Lies along x, centred on the axle, outer side at +x."""
-    p = [torus('#242122', (0, 0, 0), .29, .13, (0, 0, math.pi / 2), 22, 8), cyl(STEEL, (.03, 0, 0), (.2, .16, .2), (0, 0, math.pi / 2), 16), cyl(DARK, (.12, 0, 0), (.06, .02, .06), (0, 0, math.pi / 2), 8)]
-    p += [cyl(DARK, (.115, .13 * math.sin(a), .13 * math.cos(a)), (.032, .012, .032), (0, 0, math.pi / 2), 6) for a in np.arange(5) * math.tau / 5]
-    return p + [b('#171516', (0, .41 * math.sin(a), .41 * math.cos(a)), (.2, .035, .07), (-a + math.pi / 2, 0, 0), 0) for a in np.arange(16) * math.tau / 16]
+    """Road tyre on an alloy rim. Lies along x, centred on the axle, outer side at +x."""
+    ax, al = (0, 0, -math.pi / 2), '#aab2b5'
+    pr = [(.24, -.1), (.3, -.118), (.36, -.122), (.4, -.108), (.418, -.082)]
+    for x in (-.045, .0, .045):
+        pr += [(.42, x - .009), (.407, x - .006), (.407, x + .006), (.42, x + .009)]
+    pr += [(.418, .082), (.4, .108), (.375, .119), (.368, .124), (.31, .121), (.265, .108), (.25, .09)]
+    t = lathe('#232222', pr, 32).tf((0, 0, 0), ax)
+    r = np.hypot(t.V[:, 1], t.V[:, 2])
+    t.mix('#4a4540', smooth(.395, .42, r) * .35)
+    p = [t, lathe('#17191a', [(1e-4, -.09), (.25, -.09), (.25, -.02), (1e-4, -.02)], 24).tf((0, 0, 0), ax), cyl('#7b8386', (.0, 0, 0), (.18, .02, .18), ax, 18), b('#8b2f2a', (.012, .14, .06), (.05, .09, .14), bev=.2)]
+    p += [shiny(lathe(al, [(.256, .1), (.262, .114), (.25, .118), (.236, .108), (.228, .06), (.232, .0), (.25, .0)], 32).tf((0, 0, 0), ax), CHROME)]
+    for i in range(5):
+        for e in (-.13, .13):
+            a = i * math.tau / 5 + e
+            p.append(shiny(rod(al, (.092, .055 * math.sin(a), .055 * math.cos(a)), (.1, .24 * math.sin(a + e * .35), .24 * math.cos(a + e * .35)), .02, .015, seg=6)))
+        a = (i + .5) * math.tau / 5
+        p.append(cyl('#3a4042', (.108, .045 * math.sin(a), .045 * math.cos(a)), (.011, .012, .011), ax, 5))
+    return p + [shiny(cyl(al, (.085, 0, 0), (.072, .05, .072), ax, 20)), cyl('#1d2022', (.112, 0, 0), (.03, .012, .03), ax, 10)]
 
 
 def bumper():
-    """Centred on the origin, looks towards +z."""
-    return [b(DARK, (0, 0, 0), (1.8, .24, .16), bev=.35, seg=2), b('#f1ead2', (0, 0, .09), (.44, .13, .015), bev=.2)]
+    """Centred on the origin, looks towards +z and wraps round the corners."""
+    path = spline([(-.9, -.24), (-.893, -.12), (-.8, .0), (-.45, .055), (0, .07), (.45, .055), (.8, .0), (.893, -.12), (.9, -.24)], 29)
+    prof, rings = [(-.05, .115), (-.008, .125), (.016, .108), (.024, .06), (.022, .004), (.006, -.004), (.006, -.02), (.02, -.03), (.016, -.09), (-.006, -.125), (-.05, -.125)], []
+    for i, q in enumerate(path):
+        d = path[min(i + 1, 28)] - path[max(i - 1, 0)]
+        d /= np.linalg.norm(d)
+        rings.append([(q[0] - d[1] * o, y, q[1] + d[0] * o) for o, y in prof])
+    g = grid(rings, 'T1')
+    g, _ = crease(g, (g.V[g.F].mean(1)[:, 1] < .003).astype(int), 45)
+    noise(g, DARK, .22, 1.7, 2.1, .7)
+    g.mix(DARK, (_ == 1) * 1.)
+    return [g, b('#1b1e20', (0, .03, .096), (.5, .16, .012), bev=.1), b('#e9e4d4', (0, .03, .104), (.46, .125, .01), bev=.15), b('#2a4a8c', (0, .083, .11), (.44, .02, .003), bev=0)] + [b('#23282b', (-.15 + i * .05, .022, .111), (.028, .06, .003), bev=0) for i in (0, 1, 2, 4, 5, 6)]
 
 
 def hood():
-    g = blend([plate('T1', [(-.62, .0), (-.62, .05), (0, .035), (.5, -.03), (.52, -.08)], 1.62, .02, res=2)], .04, 360, 'T1', 1)
-    noise(g, '#7a4630', .4, 1.3, 1.9, .8)
-    return [g, b(('T1', .6), (0, .055, -.1), (.5, .03, .5), bev=.3)]
+    """Pressed lid that follows the body: two ribs, a scoop, a dark underside. Its middle is z=1.55, y=.95."""
+    zs, rings = np.linspace(.935, 2.055, 17), []
+    for z in zs:
+        xs = np.linspace(-1, 1, 21)
+        w = .79 * float(half(.9, z) / half(.9, .93))
+        y = [float(top(z)) + .014 + .018 * math.exp(-((abs(x) - .52) / .12) ** 2) * float(smooth(2.05, 1.7, z)) - .012 * abs(x) ** 8 for x in xs]
+        rings.append([(w * x, h - .95, float(bow(w * x, z)) - 1.55) for x, h in zip(xs, y)] + [(w * x * .985, h - .975, float(bow(w * x, z)) - 1.55) for x, h in zip(xs[::-1], y[::-1])])
+    g = grid(rings, 'T1')
+    n = g.normals()
+    g, k = crease(g, (n[g.F][:, :, 1].mean(1) < -.3).astype(int), 50)
+    noise(g, '#7a4630', .34, 1.5, 2.1, .6)
+    g.mix('#1c1f20', (k == 1) * 1.)
+    return [g] + [b('#15181a', (e * .3, .033, -.42 + i * .045), (.22, .008, .02), (.05, 0, 0), .2) for e in (-1, 1) for i in range(3)]
 
 
 def cardoor():
@@ -97,7 +287,7 @@ def spoiler():
 
 def armored():
     """Black armoured truck: slanted plates, slit windows, ram bar, rivets, skirts over the wheels."""
-    K, K2, P = '#16191b', '#23282b', '#0d0f10'
+    K, K2, P = '#1d2225', '#2a3134', '#0d0f10'
     side = [(-2.3, .55), (-2.36, 1.15), (-2.1, 2.05), (.35, 2.1), (.98, 1.42), (2.1, 1.3), (2.36, .95), (2.3, .5)]
     g = blend([plate(K, side, 2.0, .06, res=3)], .06, 1500, K, 1)
     g.V[:, 0] *= 1 - .16 * smooth(1.2, 2.1, g.V[:, 1])
@@ -106,9 +296,17 @@ def armored():
         p += [b(K2, (k * 1.03, .98, 0), (.06, .52, 4.3), (0, 0, k * .06), .2), b(K2, (k * .95, 1.66, -1.2), (.05, .5, 1.6), (0, 0, k * .27), .2), b(K2, (k * .95, 1.66, .0), (.05, .5, .7), (0, 0, k * .27), .2)]
         p += [b('#3f5d68', (k * .985, 1.74, z), (.05, .11, l), (0, 0, k * .27), .2) for z, l in ((-1.25, 1.0), (.02, .42))]
         p += [ell('#5b656a', (k * (1.065 - .001 * i), 1.18, -2.0 + i * .5), (.022, .022, .022), seg=7, rows=5) for i in range(9)] + [ell('#5b656a', (k * 1.07, .78, -2.0 + i * .5), (.022, .022, .022), seg=7, rows=5) for i in range(9)]
-        p += [b('#fff0c4', (k * .7, 1.04, 2.33), (.3, .13, .08), bev=.3), b(P, (k * .7, 1.04, 2.38), (.34, .025, .03)), b(RED, (k * .78, 1.08, -2.38), (.22, .12, .06), bev=.3)]
+        p += [shiny(b('#dfe6e6', (k * .7, 1.04, 2.33), (.32, .15, .08), bev=.3), CHROME), shiny(ell('#fff6dc', (k * .7, 1.04, 2.37), (.09, .06, .03), seg=16, rows=8)), b(P, (k * .7, 1.04, 2.38), (.34, .025, .03)), b(RED, (k * .78, 1.08, -2.38), (.22, .12, .06), bev=.3)]
         p += [rod(P, (k * .5, .5, 2.5), (k * .5, 1.35, 2.46), .05, seg=9)]
     p += [b('#3f5d68', (0, 1.76, .68), (1.36, .16, .05), (-.83, 0, 0), .2), b(P, (0, 1.76, .7), (.05, .24, .06), (-.83, 0, 0)), b('#3f5d68', (0, 1.72, -2.22), (.8, .12, .05), (.28, 0, 0), .2)]
+    for k in (-1, 1):
+        # doors with hinges and handles, mirrors, steps, tow hooks, scratches down to the metal
+        for z in (-.62, .42):
+            p += [b(P, (k * 1.062, .98, z), (.012, .5, .014), (0, 0, k * .06), 0), b(P, (k * .985, 1.66, z), (.014, .5, .014), (0, 0, k * .27), 0)]
+        p += [b(STEEL, (k * 1.075, 1.12, -.46), (.02, .035, .16), bev=.3), *[b(P, (k * 1.07, y, .44), (.03, .09, .05), bev=.3) for y in (.84, 1.14)]]
+        p += [rod(P, (k * .96, 1.45, .74), (k * 1.17, 1.56, .78), .018, seg=6), b(K2, (k * 1.2, 1.58, .78), (.13, .22, .07), bev=.35, seg=2), shiny(b('#a9bcc2', (k * 1.2, 1.58, .742), (.1, .18, .006), bev=.1), CHROME)]
+        p += [b(P, (k * 1.06, .6, -.1), (.16, .04, 1.3), bev=.3), torus(STEEL, (k * .72, .6, 2.46), .06, .018, (0, 0, math.pi / 2), 14, 6)]
+        p += [b('#6d777b', (k * (1.063 + .0005 * i), 1.02 + .05 * math.sin(i * 2.3), -1.7 + i * .43), (.006, .008, .1 + .05 * math.sin(i * 5)), (.3 * math.sin(i * 3.1), 0, 0), 0) for i in range(9)]
     p += [rod(P, (-.95, y, 2.52), (.95, y, 2.52), .05, seg=9) for y in (.62, .95, 1.28)] + [b(K2, (0, .62, 2.36), (1.9, .34, .14), bev=.25), b(K2, (0, .62, -2.36), (1.9, .34, .14), bev=.25)]
     p += [b(K2, (0, 2.13, -.9), (1.1, .06, 1.5), bev=.3), cyl(P, (0, 2.2, -.7), (.34, .1, .34), seg=16), rod(P, (.4, 2.1, -1.8), (.42, 2.9, -1.95), .012, seg=4), b(K2, (0, 1.37, 1.55), (1.3, .05, .9), (.1, 0, 0), .3)]
     return p
@@ -161,6 +359,6 @@ def motowheel():
 
 def build():
     for f, ao in ((carbody, .55), (carglass, 0), (wheel, .4), (bumper, .4), (hood, .3), (cardoor, .3), (spoiler, 0), (armored, .6), (armorwheel, .4), (moto, .5), (motowheel, .3)):
-        model(f.__name__, f(), ao, .6)
-    for n, t in (('carbody', 2100), ('wheel', 420)):
+        model(f.__name__, finish(f()), ao, .6)
+    for n, t in (('carbody', 4200), ('wheel', 520)):
         simpler(n, n + '2', t)

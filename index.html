@@ -138,7 +138,7 @@ body:not(.playing) .hud,body:not(.playing) #touch{visibility:hidden}
 <p id="neterr" role="alert"></p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="models.js?v=5"></script>
+<script src="models.js?v=6"></script>
 <script>
 if(!window.THREE){document.getElementById('sub').textContent='Não consegui carregar o 3D. Confira a internet e recarregue a página.';document.getElementById('go').hidden=true}
 else{
@@ -185,7 +185,7 @@ const sky=new T.Mesh(new T.SphereGeometry(300,32,20),new T.MeshBasicMaterial({si
 // Bake many small coloured shapes into one geometry, so a whole shark is a handful of draw calls
 // Characters get a soft highlight plus a bright rim, as if lit by the wet sky.
 const newMat=(shine=38,rim=1)=>{const m=new T.MeshPhongMaterial({vertexColors:true,shininess:shine,specular:shine<20?'#20262a':'#3c4a50'});m.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <dithering_fragment>','gl_FragColor.rgb+=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.)*vec3(.3,.4,.44)*'+rim.toFixed(2)+';\n#include <dithering_fragment>')};m.customProgramCacheKey=()=>'rim'+rim;return m};
-const mat=newMat(),cityMat=new T.MeshLambertMaterial({vertexColors:true}),carM=cityMat.clone();
+const mat=newMat(),cityMat=new T.MeshLambertMaterial({vertexColors:true}),carM=new T.MeshPhongMaterial({vertexColors:true,shininess:70,specular:'#4a565a'});
 const HOLES=20,holeU={hA:{value:Array.from({length:HOLES},()=>new T.Vector3())},hB:{value:Array.from({length:HOLES},()=>new T.Vector3())},hO:{value:Array.from({length:HOLES},()=>new T.Vector3())},hN:{value:0}};
 // The outside of the houses, 3 m of wall per tile. Red: bricks and mortar. Green: plaster with cracks. Blue: large soft stains
 const gray=(w,fn)=>{const c=document.createElement('canvas');c.width=c.height=w;const x=c.getContext('2d');fn(x,w);return c};
@@ -214,6 +214,20 @@ function bake(list){
   const a=g.attributes.position.array,n=g.attributes.normal.array;for(let i=0;i<a.length;i++){P.push(a[i]);N.push(n[i])}for(let i=0;i<a.length;i+=3)own?C.push(own[i],own[i+1],own[i+2]):C.push(c.r,c.g,c.b)}
  const g=new T.BufferGeometry();for(const[k,v]of[['position',P],['normal',N],['color',C]])g.setAttribute(k,new T.Float32BufferAttribute(v,3));return g;
 }
+// Car paint, chrome, lamps and dark glass mirror a made-up street: sky, a warm horizon with roofs, wet asphalt. 'gloss' says how strongly.
+// Paint also gets road dirt from the ground up and fine scratches, and dirt takes the shine away
+carM.onBeforeCompile=q=>{q.vertexShader='attribute float gloss;varying float vG;varying vec3 vOp,vCw;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvG=gloss;vOp=position;vCw=(modelMatrix*vec4(transformed,1.)).xyz;');
+ q.fragmentShader=`varying float vG;varying vec3 vOp,vCw;
+float cn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=vec4(0.,157.,113.,270.)+dot(i,vec3(1.,157.,113.));vec4 a=fract(sin(h)*43758.5),b=fract(sin(h+1.)*43758.5);vec4 m=mix(a,b,f.x);return mix(mix(m.x,m.y,f.y),mix(m.z,m.w,f.y),f.z);}
+float carD=0.;
+`+q.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+{float n=cn(vOp*5.)*.6+cn(vOp*17.)*.4;carD=smoothstep(.95,.18,vCw.y+(n-.5)*.75)*.6*step(.01,vG)*step(vG,.99);carD=max(carD,smoothstep(.62,.8,n)*.22*step(.01,vG));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.31,.26),carD);
+ float sc=smoothstep(.985,1.,cn(vec3(vOp.x*3.,vOp.y*70.+vOp.z*9.,vOp.z*4.)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62),sc*.35*step(.3,vG)*step(vG,.55));}`).replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=vG>.01?1.-carD*.8:.05;').replace('#include <dithering_fragment>',`if(vG>.01){vec3 vd=normalize(vViewPosition),R=inverseTransformDirection(reflect(-vd,normal),viewMatrix);float f=pow(1.-clamp(dot(vd,normal),0.,1.),4.);
+ float az=atan(R.x,R.z)*5.+dot(vCw.xz,vec2(.09,.07)),c=floor(az),roofs=.1+.34*fract(sin(c*12.98)*437.5)*smoothstep(0.,.06,fract(az));
+ vec3 sky=mix(vec3(.95,.78,.64),vec3(.34,.47,.53),smoothstep(0.,.55,R.y));sky=mix(vec3(.3,.25,.24),sky,smoothstep(roofs-.02,roofs+.02,R.y));vec3 env=mix(vec3(.17,.18,.18),sky,smoothstep(-.03,.02,R.y));
+ float g=vG*(1.-carD*.9);gl_FragColor.rgb=mix(gl_FragColor.rgb,env*(vG>.99?vec3(.95,.97,1.):vec3(1.)),clamp(vG>.99?.62+.3*f:g*(.2+1.1*f),0.,.92));}
+#include <dithering_fragment>`)};
+const SHINE={1:.5,7:.2,8:1,9:.62}; // paint slot in the model file -> gloss
 // Models made in Blender (models/*.py -> models.js). Paint = fixed colour + weight of one of the tints given here.
 const RAW=Uint8Array.from(atob(MODELS.data),c=>c.charCodeAt(0)),made={};
 function model(name,...tint){
@@ -221,7 +235,8 @@ function model(name,...tint){
  const[at,n,ia,ni,...box]=MODELS.at[name],q=new Uint16Array(RAW.buffer,at,n*3),pos=new Float32Array(n*3),col=new Float32Array(n*3),nor=new Float32Array(n*3),t=tint.map(c=>new T.Color(c));
  const N=new Int8Array(RAW.buffer,at+n*6,n*3),C=at+n*9,W=at+n*12,K=at+n*13;
  for(let i=0;i<n*3;i++){pos[i]=box[i%3]+q[i]/65535*box[3+i%3];nor[i]=N[i]/127;const j=i/3|0,c=t[RAW[K+j]-1];col[i]=(RAW[C+i]+(c?RAW[W+j]*(i%3?i%3>1?c.b:c.g:c.r):0))/255}
- const g=new T.BufferGeometry();for(const[k,v]of[['position',pos],['normal',nor],['color',col]])g.setAttribute(k,new T.BufferAttribute(v,3));g.setIndex(new T.BufferAttribute(new Uint16Array(RAW.buffer,ia,ni),1));return made[key]=g}
+ const g=new T.BufferGeometry();for(const[k,v]of[['position',pos],['normal',nor],['color',col]])g.setAttribute(k,new T.BufferAttribute(v,3));g.setIndex(new T.BufferAttribute(new Uint16Array(RAW.buffer,ia,ni),1));
+ if(/^(car|wheel|bumper|hood|armor|moto)/.test(name)){const G=new Float32Array(n);for(let i=0;i<n;i++)G[i]=(SHINE[RAW[K+i]]||0)*(RAW[K+i]===1?Math.min(1,RAW[W+i]/150):1);g.setAttribute('gloss',new T.BufferAttribute(G,1))}return made[key]=g}
 const small=matchMedia('(pointer:coarse)').matches; // phones get lighter scenery and closer switching
 const mo=(name,p,r,s=1,...tint)=>part(model(small&&MODELS.at[name+'2']?name+'2':name,...tint),null,p,r,[s,s,s]);
 const mesh=(g,m=mat,sh=true)=>{const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=sh;return o};
@@ -339,7 +354,7 @@ function building(x,z,w,d,h,open){
 const roofed=(x,z)=>houses.some(q=>x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1),houseAt=p=>p.y>50?undefined:houses.find(q=>p.x>q.x0&&p.x<q.x1&&p.z>q.z0&&p.z<q.z1);
 for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){const m=Math.max(Math.abs(i),Math.abs(j));if(Math.abs(i)+Math.abs(j)<2||(j===-2&&Math.abs(i)<2)||(i===3&&Math.abs(j)<2)||park(i,j))continue;
  const h=m>BLOCKS?rnd(26,54):rnd(12,28),w=m>BLOCKS?17:12;building(i*22,j*22,w,w,h,m<=BLOCKS)}
-function car(x,z,a,c){const k=Math.abs(Math.sin(a))>.5;const S=Math.sin(a),C=Math.cos(a);let gone=0;for(const[lx,lz]of[[.86,1.4],[-.86,1.4],[.86,-1.4],[-.86,-1.4]]){if(Math.random()<.3){gone++;continue}deco.push(mo('wheel2',[x+C*lx+S*lz,.42,z-S*lx+C*lz],[0,a+(lx<0?Math.PI:0),0]))}const y=gone?-.09:0;deco.push(mo('carbody2',[x,y,z],[0,a,0],1,c));deco.push(mo('hood',[x+S*1.55,y+.95,z+C*1.55],[0,a,0],1,c));for(const e of[1,-1])if(Math.random()<.7)deco.push(mo('bumper',[x+S*2.13*e,y+.52,z+C*2.13*e],[0,a+(e<0?Math.PI:0),0]));solid(x,z,k?4.4:2.1,k?2.1:4.4,1.7)}
+function car(x,z,a,c){const k=Math.abs(Math.sin(a))>.5;const S=Math.sin(a),C=Math.cos(a);let gone=0;for(const[lx,lz]of[[.86,1.4],[-.86,1.4],[.86,-1.4],[-.86,-1.4]]){if(Math.random()<.3){gone++;continue}deco.push(mo('wheel2',[x+C*lx+S*lz,.42,z-S*lx+C*lz],[0,a+(lx<0?Math.PI:0),0]))}const y=gone?-.09:0;deco.push(mo('carbody2',[x,y,z],[0,a,0],1,c));deco.push(mo('hood',[x+S*1.55,y+.95,z+C*1.55],[0,a,0],1,c));for(const e of[1,-1])if(Math.random()<.7)deco.push(mo('bumper',[x+S*2.13*e,y+.52,z+C*2.13*e],[0,a+(e<0?Math.PI:0),0],1,c));solid(x,z,k?4.4:2.1,k?2.1:4.4,1.7)}
 [[-10,-7,1.6,'#5b98a3'],[55,-44,0,'#c65a4a'],[-55,14,0,'#b9b2a4'],[-55,-50,.1,'#5b98a3'],[-22,55,1.57,'#d9a45b'],[26,55,1.6,'#8a6f8f'],[-66,33,1.57,'#c65a4a'],[62,55,1.57,'#5b98a3'],[-14,-55,1.57,'#d9a45b'],[40,-55,1.5,'#b9b2a4'],[11,-20,0,'#d9a45b'],[-11,24,0,'#b9b2a4'],[30,11,1.57,'#5b98a3'],[-33,-11,1.57,'#c65a4a'],[33,-33,0,'#b9b2a4'],[-33,33,0,'#d9a45b'],[5,-27,1.57,'#8a6f8f'],[-4,31,1.57,'#c65a4a'],[12,40,0,'#5b98a3']].forEach(q=>car(...q));
 // more wrecks along the outer streets, always on the same spots
 for(let i=-7;i<7;i++)for(let j=-6;j<=6;j++){if(Math.max(Math.abs(i*22+11),Math.abs(j*22))<80||sr()>.3)continue;const across=sr()<.5,A=i*22+11+(sr()<.5?-2.6:2.6),B=j*22+sr(-4,4),c=['#c65a4a','#5b98a3','#b9b2a4','#d9a45b','#8a6f8f'][sr(0,5)|0];if(Math.abs(across?A:B)<139)across?car(B,A,1.57,c):car(A,B,0,c)}
@@ -898,7 +913,7 @@ const CARS=[[9,3,.1,'#c65a4a',35],[-33,28.4,0,'#5b98a3',20],[33,-9,Math.PI,'#d9a
  [-9,4,.3,'#e8384f',40,'moto'],[36,14,2.6,'#2f9e8f',30,'moto'],[-55,-24,0,'#f0c23c',40,'moto'],[58,-10,1.2,'#16191b',30,'armored'],[0,-37.4,1.57,'#16191b',25,'armored']];
 const carGlassM=new T.MeshPhongMaterial({color:'#bfe6ee',transparent:true,opacity:.26,shininess:140,specular:'#ffffff',depthWrite:false,side:T.DoubleSide});
 // off: one bit per missing wheel, 16 = windows broken, 32 and up = flat tyres
-const CARBOX=new Set();const cars=CARS.map(([x,z,yaw,c,fuel,kind='car'],i)=>{const k=RIDES[kind],m=new T.Group(),body=new T.Group(),lod=n=>small&&MODELS.at[n+'2']?n+'2':n;m.rotation.order='YXZ';body.add(mesh(model(lod(k.body),c),carM));let glass=null,hood=null;if(k.glass){glass=mesh(model('carglass'),carGlassM,false);glass.renderOrder=2;body.add(glass);hood=new T.Group();hood.position.set(0,.95,.93);const f=mesh(model('hood',c),carM,false);f.position.z=.62;hood.add(f);body.add(hood);for(const e of[1,-1]){const b=mesh(model('bumper'),carM,false);b.position.set(0,.52,e*2.13);b.rotation.y=e>0?0:Math.PI;body.add(b)}}m.add(body);
+const CARBOX=new Set();const cars=CARS.map(([x,z,yaw,c,fuel,kind='car'],i)=>{const k=RIDES[kind],m=new T.Group(),body=new T.Group(),lod=n=>small&&MODELS.at[n+'2']?n+'2':n;m.rotation.order='YXZ';body.add(mesh(model(lod(k.body),c),carM));let glass=null,hood=null;if(k.glass){glass=mesh(model('carglass'),carGlassM,false);glass.renderOrder=2;body.add(glass);hood=new T.Group();hood.position.set(0,.95,.93);const f=mesh(model('hood',c),carM,false);f.position.z=.62;hood.add(f);body.add(hood);for(const e of[1,-1]){const b=mesh(model('bumper',c),carM,false);b.position.set(0,.52,e*2.13);b.rotation.y=e>0?0:Math.PI;body.add(b)}}m.add(body);
  const wheels=k.at.map(p=>{const w=mesh(model(lod(k.wheel)),carM,false);w.position.set(...p);w.rotation.order='YXZ';m.add(w);return w});
  const h=new T.Mesh(ringG,new T.MeshBasicMaterial({color:'#7be0ff',transparent:true,opacity:.5,side:T.DoubleSide,depthWrite:false}));h.rotation.x=-Math.PI/2;h.position.y=.05;m.add(h);scene.add(m);
  const q={i,k,m,h,body,glass,hood,wheels,off:0,hull:k.life,fuse:0,mine:false,spin:0,steer:0,lx:x,lz:z,ly:yaw,p:m.position,to:V(x,0,z),yaw,ty:yaw,v:0,fuel,by:0,box:{x0:0,x1:0,z0:0,z1:0,y1:k.h,lip:.05}};boxes.push(q.box);CARBOX.add(q.box);return q});
@@ -989,7 +1004,7 @@ function shotCar(q,at,d=GUNS[P.gun].dmg){const p=q.m.worldToLocal(at.clone());le
 const carOf=k=>k&&cars.find(c=>c.box===k);
 // Damage: under half its life a car smokes, at zero it burns for FUSE seconds (512) and then blows up into a wreck (1024).
 // Whoever dealt the last hit owns the blast; the others only see it and take their own share if they stand close
-const FUSE=4,charM=carM.clone();charM.color.set('#26211f');
+const FUSE=4,charM=carM.clone();charM.color.set('#26211f');charM.specular.set(0);
 function hurtCar(q,d){if(state!=='play'||q.off&1536||P.car!==q&&q.by||!(d>0))return;q.hull=Math.max(0,q.hull-d);if(!q.hull){q.mine=true;setOff(q,q.off|512,true)}say2(carMsg(P.car===q?'C':'D',q))}
 function carBoom(q){const mine=P.car===q;if(mine)leaveCar();q.fuel=0;setOff(q,q.off|1024|(1<<q.wheels.length)-1,true);say2(carMsg('D',q));if(mine)ouch(40)}
 function burnTick(dt){if(state!=='play'||!(dt>0))return;for(const q of cars){const K=q.k,far=gap(q.p,cam.position)>90,nose=()=>q.m.localToWorld(V(rnd(-.3,.3),K.h*.62,K.e*rnd(.5,1.1)));
