@@ -175,21 +175,51 @@ const OWN=()=>GUNS.map((_,i)=>i===HAND?1:0);
 $('guns').innerHTML=GUNS.map((w,i)=>`<button id="gun${i}"><svg viewBox="0 0 90 36"><path d="${w.svg}"/></svg><b class="num"></b>${w.short||w.n}<span></span></button>`).join('')+'<button id="bagb" class="off">Mochila<span></span></button>';
 
 // ---------- scene
+// Paint is authored for the screen. Light has to add up in linear space, so lit materials convert their paint first and end with a film curve
+for(const k of['phong','lambert']){const L=T.ShaderLib[k];L.fragmentShader=`vec3 film(vec3 x){x*=1.06;x=clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);float l=dot(x,vec3(.3,.59,.11));return pow(mix(vec3(l),x,.8),vec3(.4545));}
+`+L.fragmentShader.replace('#include <specularmap_fragment>','#include <specularmap_fragment>\ndiffuseColor.rgb=pow(max(diffuseColor.rgb,vec3(0.)),vec3(2.2));').replace('vec3 totalEmissiveRadiance = emissive;','vec3 totalEmissiveRadiance = pow(emissive,vec3(2.2));').replace('#include <tonemapping_fragment>','gl_FragColor.rgb=film(gl_FragColor.rgb);')}
+const NOISE=`
+float sh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float sn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(sh(i),sh(i+vec3(1,0,0)),f.x),mix(sh(i+vec3(0,1,0)),sh(i+vec3(1,1,0)),f.x),f.y),mix(mix(sh(i+vec3(0,0,1)),sh(i+vec3(1,0,1)),f.x),mix(sh(i+vec3(0,1,1)),sh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+${matchMedia('(pointer:coarse)').matches?'float sf(vec3 p){return sn(p)*.62+sn(p*2.6+3.)*.38;}':'float sf(vec3 p){return sn(p)*.5+sn(p*2.1+3.)*.27+sn(p*4.3+7.)*.15+sn(p*8.7+1.)*.08;}'}
+float sH=0.,sGl=1.;`,
+// tilt the surface by the height sH (metres = amount) that the paint step left behind
+BUMP=a=>`#include <normal_fragment_maps>
+ {vec3 e=-vViewPosition,sx=dFdx(e),sy=dFdy(e),r1=cross(sy,normal),r2=cross(normal,sx);float d=dot(sx,r1);vec2 h=vec2(dFdx(sH),dFdy(sH))*${a};vec3 n=abs(d)*normal-sign(d)*(h.x*r1+h.y*r2);if(dot(n,n)>0.)normal=normalize(n);}`;
 const R=new T.WebGLRenderer({antialias:true});R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;$('view').append(R.domElement);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.1,420);scene.fog=new T.Fog('#a79c90',30,165);
-const hemi=new T.HemisphereLight('#bcdbe4','#8a6a60',.8);scene.add(hemi);
-const sun=new T.DirectionalLight('#ffd9a8',.85);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0008;sun.shadow.normalBias=.05;
+const HEMI=.78,hemi=new T.HemisphereLight('#b9d0dc','#6b5a50',HEMI);scene.add(hemi);
+const sun=new T.DirectionalLight('#ffcf98',2.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0008;sun.shadow.normalBias=.05;
 Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:1,far:180});scene.add(sun,sun.target);
 function tex(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
-const sky=new T.Mesh(new T.SphereGeometry(300,32,20),new T.MeshBasicMaterial({side:T.BackSide,fog:false,map:tex(1024,512,(c,w,h)=>{
- const g=c.createLinearGradient(0,0,0,h);[[0,'#1d3b49'],[.28,'#486b76'],[.43,'#9aa09a'],[.49,'#c9a98c'],[.52,'#a79c90'],[1,'#a79c90']].forEach(([a,b])=>g.addColorStop(a,b));c.fillStyle=g;c.fillRect(0,0,w,h);
- for(let i=0;i<26;i++){const x=rnd(0,w),y=rnd(80,215),l=rnd(80,260);c.fillStyle=i%2?'#2b485499':'#6d858b77';for(let k=0;k<5;k++){c.beginPath();c.ellipse(x+k*l*.22,y+rnd(-3,3),l*.22,rnd(7,20),0,0,TAU);c.fill()}}
-})}));scene.add(sky);
+const skyU={T:{value:0}},sky=new T.Mesh(new T.SphereGeometry(300,32,20),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`varying vec3 vD;uniform float T;float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+ float f(vec2 p){float a=.5,s=0.;for(int i=0;i<${matchMedia('(pointer:coarse)').matches?4:6};i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.;a*=.5;}return s;}
+ void main(){vec3 d=normalize(vD),S=normalize(vec3(-46.,58.,34.));float y=max(d.y,0.);vec2 p=d.xz/(y+.16)*.9+vec2(T*.006,T*.0035);float q=f(p*.55),c=f(p+q*1.5),c2=f(p+q*1.5+S.xz*.16),g=max(dot(d,S),0.);
+ vec3 far=vec3(.655,.612,.565),dark=vec3(.2,.245,.28),lit=vec3(.66,.655,.63);float thick=smoothstep(.32,.72,c);vec3 k=mix(lit,dark,thick);k+=(c-c2)*vec3(1.,.86,.7)*.9;k+=vec3(1.,.78,.5)*(pow(g,7.)*.16+pow(g,60.)*.3)*(1.-thick*.7);
+ k=mix(k,vec3(.42,.52,.58),smoothstep(.36,.22,c)*.6);k=mix(far+vec3(.1,.05,0.)*pow(max(dot(normalize(d.xz+1e-4),normalize(S.xz)),0.),3.),k,smoothstep(.0,.3,d.y));gl_FragColor=vec4(k,1.);}`}));sky.renderOrder=-9;scene.add(sky);
 
 // Bake many small coloured shapes into one geometry, so a whole shark is a handful of draw calls
-// Characters get a soft highlight plus a bright rim, as if lit by the wet sky.
-const newMat=(shine=38,rim=1)=>{const m=new T.MeshPhongMaterial({vertexColors:true,shininess:shine,specular:shine<20?'#20262a':'#3c4a50'});m.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <dithering_fragment>','gl_FragColor.rgb+=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.)*vec3(.3,.4,.44)*'+rim.toFixed(2)+';\n#include <dithering_fragment>')};m.customProgramCacheKey=()=>'rim'+rim;return m};
-const mat=newMat(),cityMat=new T.MeshLambertMaterial({vertexColors:true}),carM=new T.MeshPhongMaterial({vertexColors:true,shininess:70,specular:'#4a565a'});
+// Every body and tool gets its own surface, drawn in the model's own space so it sticks to it: dead skin, shark hide, wood, fur, cloth and skin, worn metal.
+// 'b' is the paint, 'nr' fades the fine grain out with distance
+const SURF={
+ rot:`float a=sf(p*7.),g=sf(p*44.),v=pow(1.-abs(2.*sn(p*13.+2.*sf(p*6.))-1.),12.);float skin=smoothstep(.02,.09,b.g-max(b.r,b.b)),lum=dot(b,vec3(.3,.59,.11));
+  vec3 s=mix(b,lum*vec3(1.02,1.02,.8),.5)*mix(.55,1.3,a);s=mix(s,vec3(.3,.2,.26)*(.5+lum),v*.55*nr);s=mix(s,vec3(.27,.07,.05),smoothstep(.6,.72,sf(p*5.+11.))*.7);s*=.82+.36*g;
+  vec2 w=vec2(p.x+p.z,p.y)*190.;float weave=sin(w.x)*sin(w.y)*.5+.5,dirt=sf(p*4.+5.);vec3 c=b*(.72+.3*g+.12*weave*nr);c=mix(c,vec3(.17,.14,.11),smoothstep(.45,.8,dirt)*.62);c=mix(c,vec3(.2,.03,.025),smoothstep(.64,.72,sf(p*3.3+21.))*.75);
+  float pale=smoothstep(.62,.8,min(b.r,min(b.g,b.b)));c=mix(c,b*vec3(.9,.86,.72)*(.75+.3*a),pale);b=mix(c,s,skin);sH=mix(g*.3+weave*.1+sf(vec3(p.x*7.,p.y*15.,p.z*7.))*1.4,g*.35+a*.5,skin)*nr;sGl=mix(.25,.5+1.1*smoothstep(.45,.7,a),skin);`,
+ shark:`float a=sf(p*2.6),g=sf(p*30.),f=sn(p*150.);float lum=dot(b,vec3(.3,.59,.11)),hide=smoothstep(.04,.14,b.b-b.r);float scar=smoothstep(.93,.985,1.-abs(2.*sn(vec3(p.x*1.4+p.z*.6,p.y*5.,p.z*2.2)+1.7*sn(p*2.))-1.))*smoothstep(.52,.62,sn(p*1.3+4.));
+  vec3 s=mix(b,vec3(lum)*vec3(.82,.95,1.08),.34)*mix(.62,1.22,a);s*=.86+.28*g;s=mix(s,vec3(.62,.55,.55),scar*.55);vec3 c=b*(.8+.3*sf(p*9.));c=mix(c,vec3(.42,.36,.27),smoothstep(.55,.8,sf(p*3.+8.))*.35);b=mix(c,s,hide);sH=(f*.16+g*.3-scar*.4)*nr;sGl=mix(1.,1.5+1.6*smoothstep(.4,.7,a),hide);`,
+ wood:`float a=sf(p*vec3(5.,1.2,5.)),r=sn(vec3(p.x*34.,p.y*2.2,p.z*34.)+2.*sn(p*3.)),g=sf(p*vec3(80.,9.,80.)),k=smoothstep(.88,1.,1.-abs(2.*sn(vec3(p.x*13.,p.y*1.1,p.z*13.))-1.));float pale=smoothstep(.75,.9,min(b.r,min(b.g,b.b)));vec3 s=b*mix(.55,1.2,a)*(.72+.5*r);s*=1.-.6*k*nr;s=mix(s,vec3(.2,.17,.12),smoothstep(.6,.8,sf(p*2.5+3.))*.4);b=mix(s,b*.95,pale);sH=(r*.5+g*.5-k*1.2)*nr*(1.-pale);sGl=mix(.3,2.,pale);`,
+ fur:`float leaf=smoothstep(.02,.1,b.g-b.r),a=sf(p*4.),g=sf(p*vec3(95.,14.,95.)),r=sn(vec3(p.x*46.,p.y*5.,p.z*46.));float bare=smoothstep(.62,.74,b.r);vec3 s=b*(.5+.62*r)*mix(.68,1.2,a);s*=.8+.4*g;vec3 k=b*mix(.72,1.12,sf(p*8.))*(.88+.24*sf(p*60.));vec3 l=mix(b,vec3(.33,.3,.12),smoothstep(.45,.75,sf(p*3.+2.))*.6)*(.68+.5*sf(p*26.));
+  b=mix(mix(s,k,bare),l,leaf);sH=mix(mix(r*.7+g*.5,sf(p*60.)*.5,bare),sf(p*30.)*.6,leaf)*nr;sGl=mix(.35,1.5,leaf);`,
+ cloth:`float q=b.g/max(b.r,.01),skin=smoothstep(.5,.58,q)*(1.-smoothstep(.8,.86,q))*smoothstep(.42,.56,b.r),a=sf(p*5.),g=sf(p*70.);vec2 w=vec2(p.x+p.z,p.y)*230.;float weave=sin(w.x)*sin(w.y)*.5+.5,fold=sf(vec3(p.x*7.,p.y*17.,p.z*7.));
+  vec3 c=b*(.7+.34*fold+.16*weave*nr);c=mix(c,vec3(.2,.17,.14),smoothstep(.55,.85,a)*.4);vec3 s=b*mix(.86,1.08,sf(p*22.));s=mix(s,b*vec3(1.08,.8,.74),smoothstep(.45,.7,sf(p*11.+5.))*.45);s=mix(s,b*vec3(.62,.55,.5),smoothstep(.62,.8,sf(p*7.+2.))*.3);b=mix(c,s,skin);sH=mix(fold*1.3+weave*.12,g*.22,skin)*nr;sGl=mix(.25,1.6,skin);`,
+ gear:`float mx=max(b.r,max(b.g,b.b)),sat=(mx-min(b.r,min(b.g,b.b)))/max(mx,.01),metal=1.-smoothstep(.25,.42,sat);float a=sf(p*6.),g=sf(p*90.),sc=smoothstep(.965,1.,1.-abs(2.*sn(vec3(p.x*26.,p.y*60.+p.z*14.,p.z*7.))-1.))*smoothstep(.4,.6,sn(p*9.));vec3 s=b*mix(.76,1.16,a)*(.88+.24*g);s=mix(s,vec3(.23,.19,.15),smoothstep(.58,.8,sf(p*4.+7.))*.42);s=mix(s,mix(b*1.5,vec3(.5),.4*metal),sc*.5*nr);b=s;sH=(g*.22-sc*.3)*nr;sGl=mix(.7,1.9,metal)*(.55+a);`};
+const newMat=(shine=38,rim=1,kind='gear')=>{const m=new T.MeshPhongMaterial({vertexColors:true,shininess:shine,specular:shine<20?'#20262a':'#3c4a50'});m.onBeforeCompile=q=>{q.vertexShader='varying vec3 vOp;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOp=position;');
+ q.fragmentShader='varying vec3 vOp;'+NOISE+'\n'+q.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+ {vec3 p=vOp,b=diffuseColor.rgb;float nr=smoothstep(${kind==='shark'?'46.,10.':'24.,4.'},length(vViewPosition));${SURF[kind]}diffuseColor.rgb=b;}`).replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=sGl;').replace('#include <normal_fragment_maps>',BUMP(kind==='shark'?'.03':kind==='gear'?'.006':kind==='rot'?'.011':'.014'))
+ .replace('#include <dithering_fragment>',(kind==='gear'||kind==='shark'?`{vec3 R=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);vec3 e=mix(vec3(.2,.19,.18),mix(vec3(.72,.66,.6),vec3(.36,.43,.48),smoothstep(0.,.6,R.y)),smoothstep(-.1,.12,R.y));gl_FragColor.rgb=mix(gl_FragColor.rgb,e,clamp(sGl*.05+pow(1.-abs(dot(normalize(vViewPosition),normal)),4.)*.28*sGl,0.,.5));}\n`:'')+'gl_FragColor.rgb+=pow(1.-abs(dot(normalize(vViewPosition),normal)),4.)*vec3(.3,.37,.42)*'+(rim*.3).toFixed(2)+';\n#include <dithering_fragment>')};m.customProgramCacheKey=()=>'surf'+kind+rim;return m};
+const mat=newMat(),cityMat=matchMedia('(pointer:coarse)').matches?new T.MeshLambertMaterial({vertexColors:true}):new T.MeshPhongMaterial({vertexColors:true,shininess:14,specular:'#16191b'}),carM=new T.MeshPhongMaterial({vertexColors:true,shininess:70,specular:'#4a565a'});
 const HOLES=20,holeU={hA:{value:Array.from({length:HOLES},()=>new T.Vector3())},hB:{value:Array.from({length:HOLES},()=>new T.Vector3())},hO:{value:Array.from({length:HOLES},()=>new T.Vector3())},hN:{value:0}};
 // The outside of the houses, 3 m of wall per tile. Red: bricks and mortar. Green: plaster with cracks. Blue: large soft stains
 const gray=(w,fn)=>{const c=document.createElement('canvas');c.width=c.height=w;const x=c.getContext('2d');fn(x,w);return c};
@@ -209,8 +239,9 @@ if(vWp.y<8.45&&sx+sz>.5&&max(al.x,al.y)<6.02){float u=sx>.5?l.y:l.x,y=vWp.y,seed
  float drip=smoothstep(.42,.75,run*.6+run2*.5)*smoothstep(0.,1.,f/4.2);
  float low=smoothstep(1.5,0.,y)*(.45+st*.75),damp=smoothstep(.55,.05,y+st2*.5-.2);
  w*=1.-.42*drip;w=mix(w,w*vec3(.5,.49,.45),clamp(low,0.,1.));w=mix(w,vec3(.2,.24,.15),damp*.45);
- w*=.88+.24*st2;w*=1.-.3*smoothstep(5.75,6.,min(al.x,al.y)+.0);diffuseColor.rgb=w;}}`;
-cityMat.onBeforeCompile=q=>{Object.assign(q.uniforms,holeU,{wallT:{value:wallT}});q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');q.fragmentShader='varying vec3 vWp;uniform sampler2D wallT;uniform vec3 hA['+HOLES+'];uniform vec3 hB['+HOLES+'];uniform vec3 hO['+HOLES+'];uniform int hN;\n'+q.fragmentShader.replace('void main() {','void main() {\nfor(int i=0;i<'+HOLES+';i++){if(i>=hN)break;vec3 o=hO[i]*step(hA[i].y+.6,vWp.y);if(all(greaterThan(vWp,hA[i]+min(o,0.)))&&all(lessThan(vWp,hB[i]+max(o,0.))))discard;}').replace('#include <color_fragment>','#include <color_fragment>\n'+WALL)};
+ w*=.88+.24*st2;w*=1.-.3*smoothstep(5.75,6.,min(al.x,al.y)+.0);diffuseColor.rgb=w;sH=(mix(t.g*.35+.75,t.r*.8,bare)-rim*.15)*smoothstep(40.,6.,wD);}
+else{vec3 gn=abs(normalize(cross(dFdx(vWp),dFdy(vWp))));vec2 uv=gn.y>.6?vWp.xz:gn.x>gn.z?vWp.zy:vWp.xy;vec3 t=texture2D(wallT,uv/2.3).rgb;float st=texture2D(wallT,uv/6.1).b;float room=step(max(al.x,al.y),6.02);diffuseColor.rgb*=mix(.94,.74+.34*t.g,room)*(.84+.3*st);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.25,.19,.14),(1.-room)*smoothstep(.55,.8,st)*.4);sH=t.g*.35*room*smoothstep(26.,5.,wD);}}`;
+cityMat.onBeforeCompile=q=>{Object.assign(q.uniforms,holeU,{wallT:{value:wallT}});q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');q.fragmentShader='float sH=0.,wD=0.;varying vec3 vWp;uniform sampler2D wallT;uniform vec3 hA['+HOLES+'];uniform vec3 hB['+HOLES+'];uniform vec3 hO['+HOLES+'];uniform int hN;\n'+q.fragmentShader.replace('void main() {','void main() {\nwD=length(vWp-cameraPosition);for(int i=0;i<'+HOLES+';i++){if(i>=hN)break;vec3 o=hO[i]*step(hA[i].y+.6,vWp.y);if(all(greaterThan(vWp,hA[i]+min(o,0.)))&&all(lessThan(vWp,hB[i]+max(o,0.))))discard;}').replace('#include <color_fragment>','#include <color_fragment>\n'+WALL).replace('#include <normal_fragment_maps>',BUMP('.035'))};
 const part=(geo,color,p=[0,0,0],r=[0,0,0],s=[1,1,1])=>({geo,color,m:new T.Matrix4().compose(V(...p),new T.Quaternion().setFromEuler(new T.Euler(...r)),V(...s))});
 function bake(list){
  const P=[],N=[],C=[],c=new T.Color();
@@ -256,7 +287,7 @@ const park=(i,j)=>(i===-5||i===-4)&&(j===3||j===4);
 let seedN=7;const sr=(a=0,b=1)=>{seedN=(seedN*48271)%2147483647;return a+(b-a)*seedN/2147483647};
 const boxes=[]; // solid boxes: x0,x1,z0,z1,y1
 const solid=(x,z,w,d,h)=>boxes.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,y1:h});
-const ground=mesh(new T.PlaneGeometry(400,400),new T.MeshLambertMaterial({map:tex(...(matchMedia('(pointer:coarse)').matches?[2048,2048]:[4096,4096]),(c,w)=>{
+const groundM=new T.MeshPhongMaterial({shininess:46,specular:'#59626a',map:tex(...(matchMedia('(pointer:coarse)').matches?[2048,2048]:[4096,4096]),(c,w)=>{
  const k=w/400,X=v=>(v+200)*k;c.fillStyle='#77706a';c.fillRect(0,0,w,w);
  for(let i=0;i<2200;i++){c.fillStyle=['#6d6661','#827a72','#8b7b69'][i%3]+'88';c.beginPath();c.ellipse(rnd(0,w),rnd(0,w),rnd(4,40),rnd(3,20),rnd(0,3),0,TAU);c.fill()}
  for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){if(Math.abs(i)+Math.abs(j)<2)continue;c.fillStyle=park(i,j)?'#6f7d4d':'#a89b8b';c.fillRect(X(i*22-7.6),X(j*22-7.6),15.2*k,15.2*k);c.strokeStyle='#8b7f72';c.lineWidth=2;c.strokeRect(X(i*22-7.6),X(j*22-7.6),15.2*k,15.2*k)}
@@ -264,9 +295,24 @@ const ground=mesh(new T.PlaneGeometry(400,400),new T.MeshLambertMaterial({map:te
 for(let i=0;i<0;i++){const x=rnd(0,w),y=rnd(0,w),a=rnd(10,46);c.fillStyle='#4f6469aa';c.beginPath();c.ellipse(x,y,a,a*.55,rnd(0,3),0,TAU);c.fill();c.fillStyle='#9fb6b9aa';c.beginPath();c.ellipse(x-a*.15,y-a*.1,a*.7,a*.3,rnd(0,3),0,TAU);c.fill()}
  c.strokeStyle='#463f3d';for(let i=0;i<430;i++){let x=rnd(0,w),y=rnd(0,w);c.lineWidth=rnd(1,3);c.beginPath();c.moveTo(x,y);for(let q=0;q<7;q++)c.lineTo(x+=rnd(-24,24),y+=rnd(-24,24));c.stroke()}
  for(let i=0;i<1050;i++){c.fillStyle=i%2?'#61784a':'#7d8d55';const x=rnd(0,w),y=rnd(0,w);for(let q=0;q<5;q++)c.fillRect(x+rnd(-8,8),y+rnd(-8,8),rnd(2,6),rnd(2,6))}
-})}),true);ground.rotation.x=-Math.PI/2;ground.castShadow=false;scene.add(ground);
+})}),ground=mesh(new T.PlaneGeometry(400,400),groundM,true);
+// asphalt: loose stones, wheel tracks, patches, tar and cracks, wet in the low spots. Pavement: slabs with dirty joints and a kerb. Parks: grass
+groundM.onBeforeCompile=q=>{q.uniforms.wallT={value:wallT};q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWp=vec3(position.x,0.,-position.y);');
+ q.fragmentShader='varying vec3 vWp;uniform sampler2D wallT;float wet=0.;'+NOISE+'\n'+q.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+ {vec2 p=vWp.xz,c=floor(p/22.+.5),l=abs(p-c*22.);float D=length(vViewPosition),nr=smoothstep(30.,5.,D),m=max(l.x,l.y),side=step(m,7.6)*step(1.5,abs(c.x)+abs(c.y));vec3 b=diffuseColor.rgb;float grass=smoothstep(.0,.05,b.g-b.r)*side;
+  float big=texture2D(wallT,p/17.).b,mid=texture2D(wallT,p/4.3+.3).b,fine=texture2D(wallT,p/1.1).g,st=sn(vec3(p*52.,1.)),st2=sn(vec3(p*125.,4.));
+  float lane=abs(11.-(l.x>l.y?l.x:l.y)),track=smoothstep(.55,.1,abs(lane-1.5));
+  float ck=1.-abs(2.*sn(vec3(p*.55+1.3*sn(vec3(p*1.7,2.)),7.))-1.),crack=smoothstep(.975,.995,ck)*smoothstep(.4,.55,big);
+  vec3 a=b*vec3(.86,.87,.89)*(.74+.4*mid);a*=1.-.16*track;a*=mix(1.,.8+.2*st+.24*st2,nr);a=mix(a,vec3(.16,.16,.17),smoothstep(.6,.63,big)*.4);a=mix(a,vec3(.07),crack*.85);
+  vec2 q2=fract(p/1.9),e=min(q2,1.-q2)*1.9;float joint=smoothstep(.045,.012,min(e.x,e.y)),id=sh(vec3(floor(p/1.9),3.));vec3 s=b*(.66+.2*id+.3*mid)*(.8+.32*fine);s*=mix(1.,.8+.4*st2,nr);s=mix(s,vec3(.13,.13,.1),joint*.75);s=mix(s,b*1.12,smoothstep(7.28,7.32,m)*.5);s*=1.-.55*smoothstep(7.5,7.58,m);
+  float bl=sn(vec3(p.x*42.,p.y*42.,2.))*.6+sn(vec3(p*110.,5.))*.4;vec3 g=b*(.5+.35*big+.65*mix(.5,bl,nr));g=mix(g,vec3(.3,.25,.17),smoothstep(.58,.72,mid)*.55);
+  diffuseColor.rgb=mix(mix(a,s,side),g,grass);wet=smoothstep(.5,.3,big*.6+mid*.4)*(1.-grass)*mix(1.,.55,side);diffuseColor.rgb*=1.-.3*wet;
+  sH=(mix(st*.55+st2*.35-crack*2.,fine*.5-joint*1.4,side)*(1.-wet*.8)+grass*bl*1.5)*nr;sGl=mix(.16,1.5,wet)*(1.-grass*.9);}`)
+ .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=sGl;').replace('#include <normal_fragment_maps>',BUMP('.0055'))
+ .replace('#include <dithering_fragment>',`{vec3 v=normalize(vViewPosition),R=inverseTransformDirection(reflect(-v,normal),viewMatrix);float F=pow(1.-max(dot(v,normal),0.),4.);vec3 e=mix(vec3(.66,.6,.55),vec3(.33,.39,.43),smoothstep(.02,.5,R.y));gl_FragColor.rgb=mix(gl_FragColor.rgb,e,wet*(.07+.6*F)*smoothstep(120.,30.,length(vViewPosition)));}
+#include <dithering_fragment>`)};ground.rotation.x=-Math.PI/2;ground.castShadow=false;scene.add(ground);
 // upper floors, 12 m by 13 m per tile: the same bricks or plaster, stone frames, dirty glass, boards, rain marks and ivy
-const facades=[['#c39178','#7b5145',1],['#93a8a5','#566b69',0],['#d0b795','#8c7355',0],['#ae7a82','#69454c',1]].map(([a,d,isB])=>new T.MeshLambertMaterial({map:tex(small?512:1024,small?512:1024,(c,W)=>{
+const facades=[['#c39178','#7b5145',1],['#93a8a5','#566b69',0],['#d0b795','#8c7355',0],['#a1786a','#5f463d',1]].map(([a,d,isB])=>new T.MeshLambertMaterial({map:tex(small?512:1024,small?512:1024,(c,W)=>{
  const w=512;c.scale(W/w,W/w);c.fillStyle=a;c.fillRect(0,0,w,w);const lay=(img,al=1)=>{c.save();c.globalCompositeOperation='multiply';c.globalAlpha=al;for(let y=0;y<4;y++)for(let x=0;x<4;x++)c.drawImage(img,x*128,y*128,128,128);c.restore()};
  if(isB)lay(brickC,.95);else{lay(plasterC,.9);for(let i=0;i<9;i++){const x=rnd(0,w),y=rnd(0,w);c.save();c.beginPath();for(let k=0;k<=14;k++){const q=k/14*TAU,R=rnd(.55,1);c.lineTo(x+Math.cos(q)*R*rnd(24,46),y+Math.sin(q)*R*rnd(12,30))}c.closePath();c.fillStyle='#5d4a40';c.fill();c.clip();c.fillStyle='#a56b55';c.fillRect(0,1.5,w,w);lay(brickC,.95);c.restore()}}
  c.save();c.globalCompositeOperation='multiply';c.globalAlpha=.35;c.drawImage(stainC,0,0,w,w);c.globalAlpha=1;c.globalCompositeOperation='color-dodge';c.fillStyle=isB?'#707070':'#565656';c.fillRect(0,0,w,w);c.restore();
@@ -287,7 +333,7 @@ const facades=[['#c39178','#7b5145',1],['#93a8a5','#566b69',0],['#d0b795','#8c73
 const far3=[],roof=new T.MeshLambertMaterial({color:'#6e625c'}),plaster=new T.MeshLambertMaterial({color:'#b5a898',emissive:'#3a322b'}),deco=[];
 // Buildings on the map are hollow on two floors: walls, doors, stairs and glass are boxes inside one big box (kids),
 // so everything far away still tests a single box per building. Furniture is instanced and only drawn close by.
-const CEIL=4.2,UPPER=4.4,TOP=8.4,houses=[],panes=[],lamps=[],tones=['#b98a72','#8fa3a0','#cdb491','#a4727a'],edges=['#7b5145','#566b69','#8c7355','#69454c'];
+const CEIL=4.2,UPPER=4.4,TOP=8.4,houses=[],panes=[],lamps=[],tones=['#b98a72','#8fa3a0','#cdb491','#9a7063'],edges=['#7b5145','#566b69','#8c7355','#5f463d'];
 const fit={},PAPER=[['#d8c7a3','#8f7452'],['#9fb8b2','#5d7a78'],['#d3a58f','#8a5a4c'],['#b7bf98','#6f7d54'],['#c9b3c4','#7c6480']],QUAD=new T.PlaneGeometry(1,1);
 const STEPS=11,TREAD=6.3/STEPS;
 function building(x,z,w,d,h,open){
@@ -430,7 +476,7 @@ const wingG={};for(const e of[-1,1])wingG[e]=bake([part(BALL,'#3a78a6',[e*.95,.0
 function sharkModel(kind,plain){
  if(kind==='npc')return banditModel();
  if(kind[0]==='p')return pataModel(kind==='pata');if(kind==='z5')return sirenModel();if(kind[0]==='z')return zombieModel(+kind[1]);if(kind==='tung')return tungModel();
- const g=new T.Group(),m=newMat(30,.8);const big=kind==='boss',body=duo(model('shark',...SKIN[kind]),big?0:model('shark2',...SKIN[kind]),m);g.add(body);
+ const g=new T.Group(),m=newMat(34,.8,'shark');const big=kind==='boss',body=duo(model('shark',...SKIN[kind]),big?0:model('shark2',...SKIN[kind]),m);g.add(body);
  const legs=[[-.5,.55],[.5,.55],[0,-.85]].map(([x,z])=>{const l=duo(model('sharkleg',...SKIN[kind]),big?0:model('sharkleg2',...SKIN[kind]),m);l.position.set(x,-.72,z);g.add(l);return l});
  const glow=new T.Mesh(BALL,glowM);glow.position.set(0,-.3,2.2);glow.scale.setScalar(.001);g.add(glow);
  if(kind==='sky')g.wings=[-1,1].map(e=>{const w=new T.Group();w.position.set(e*.75,.5,.1);w.add(mesh(wingG[e],m));g.add(w);return w});
@@ -444,11 +490,8 @@ function sharkModel(kind,plain){
 }
 function limb(g,geo,m,x,y,z,lo){const q=duo(geo,lo,m);q.position.set(x,y,z);g.add(q);return q}
 // Siren Head: skin and bone, with two loudspeakers for a head
-const SIREN=`
-float sh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float sn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(sh(i),sh(i+vec3(1,0,0)),f.x),mix(sh(i+vec3(0,1,0)),sh(i+vec3(1,1,0)),f.x),f.y),mix(mix(sh(i+vec3(0,0,1)),sh(i+vec3(1,0,1)),f.x),mix(sh(i+vec3(0,1,1)),sh(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float sf(vec3 p){return sn(p)*.5+sn(p*2.1+3.)*.27+sn(p*4.3+7.)*.15+sn(p*8.7+1.)*.08;}
-varying vec3 vOp;float sH=0.,sGl=0.;`;
+const SIREN=NOISE+`
+varying vec3 vOp;`;
 // skin and rust are drawn by the shader, in the model's own space: pores, wrinkles, veins and scabs, or flaking paint and pits
 function sirenM(metal){const m=newMat(26,.35);m.onBeforeCompile=q=>{q.vertexShader='varying vec3 vOp;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOp=position;');
  q.fragmentShader=SIREN+'\n'+q.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -476,14 +519,15 @@ function sirenPose(q,dt,mv){const g=q.g,to=(o,k,v,r)=>{o.rotation[k]+=(v-o.rotat
  to(g.head,'x',wind?-.4:roar?.12+shk*.07:-.08+br*.03,wind?5:22);to(g.head,'y',wind?0:roar?Math.sin(time*31)*.1:q.nod||0,wind?6:18);to(g.head,'z',roar?Math.sin(time*39)*.08:wind?0:q.lean||0,16);
  const sw=1+(roar?.05+.03*shk:0);g.head.scale.setScalar(sw);
  g.arm.forEach((a,i)=>{const k=i?1:-1,s=Math.sin(ph)*(i?-1:1);to(a,'x',wind?.35:roar?-.55:grab?-1.5:-.16+s*-.3*K+br*.03,grab?16:7);to(a,'z',k*(wind?.35:roar?.75:.05),7);to(a.low,'x',wind?-.5:roar?-1.1+shk*.05:grab?-.35:-.22-.18*K,8)})}
-function zombieModel(k){const i=k===4?3:k===6?1:k,g=new T.Group(),m=newMat(14,.5),n='zombie';g.add(duo(model(n+i),model(n+i+'far'),m));g.arms=limb(g,model(n+'arms'+i),m,0,1.32,.05,model(n+'arms'+i+'far'));g.legs=[-.14,.14].map(x=>limb(g,model(n+'leg'+i),m,x,.8,0,model(n+'leg'+i+'far')));
+const ready=()=>{const g=new T.BufferGeometry();for(const[k,n]of[['position',3],['normal',3],['color',3]])g.setAttribute(k,new T.Float32BufferAttribute(new Float32Array(9),n));const L=[newMat(18,.5,'rot'),newMat(12,.4,'fur'),newMat(24,.6,'wood'),newMat(34,.8,'shark'),sirenM(0),sirenM(1)].map(m=>{const q=mesh(g,m);q.frustumCulled=false;scene.add(q);return q});R.render(scene,cam);L.forEach(q=>scene.remove(q))};
+function zombieModel(k){const i=k===4?3:k===6?1:k,g=new T.Group(),m=newMat(18,.5,'rot'),n='zombie';g.add(duo(model(n+i),model(n+i+'far'),m));g.arms=limb(g,model(n+'arms'+i),m,0,1.32,.05,model(n+'arms'+i+'far'));g.legs=[-.14,.14].map(x=>limb(g,model(n+'leg'+i),m,x,.8,0,model(n+'leg'+i+'far')));
  if(i===3){const w=mesh(model(k===4?'hammer':'axe'),m);w.position.set(-.34,-.04,.68);w.rotation.x=.25;g.arms.add(w)}g.m=m;scene.add(g);return g}
-function pataModel(big){const g=new T.Group(),m=newMat(12,.4),lo=n=>big?0:model(n+'far');g.add(duo(model('pata'),lo('pata'),m));g.legs=[-.17,.17].map(x=>limb(g,model('pataleg'),m,x,.62,0,lo('pataleg')));
+function pataModel(big){const g=new T.Group(),m=newMat(12,.4,'fur'),lo=n=>big?0:model(n+'far');g.add(duo(model('pata'),lo('pata'),m));g.legs=[-.17,.17].map(x=>limb(g,model('pataleg'),m,x,.62,0,lo('pataleg')));
  const L=[-1,1].map(k=>{const a=limb(g,model('pataarm'),m,k*.36,1.62,.05,lo('pataarm'));a.rotation.z=k*.35;return a});g.arms=L[0];g.arm2=L[1];
  if(big)g.guns=[[-.62,1.5,.42],[.62,1.5,.42],[-.4,2.0,.2],[.4,2.0,.2],[0,2.62,.12]].map(p=>{const q=mesh(model('minigun'),mat);q.position.set(...p);q.scale.setScalar(.62);g.add(q);return q});g.m=m;scene.add(g);return g}
 const king=sharkModel('boss',true);king.scale.setScalar(4.6);king.rotation.y=0;
 // Tung Tung Sahur: a wooden log with a face and an enormous bat
-function tungModel(){const g=new T.Group(),m=newMat();g.add(mesh(model('tung'),m));g.legs=[-.22,.22].map(x=>limb(g,model('tungleg'),m,x,.6,0));g.arms=limb(g,model('tungarm'),m,.6,1.5,0);g.arms.rotation.z=.25;g.bat=limb(g,model('tungbat'),m,-.62,1.5,0);g.m=m;scene.add(g);return g}
+function tungModel(){const g=new T.Group(),m=newMat(24,.6,'wood');g.add(mesh(model('tung'),m));g.legs=[-.22,.22].map(x=>limb(g,model('tungleg'),m,x,.6,0));g.arms=limb(g,model('tungarm'),m,.6,1.5,0);g.arms.rotation.z=.25;g.bat=limb(g,model('tungbat'),m,-.62,1.5,0);g.m=m;scene.add(g);return g}
 // player: a kid with cap and backpack. Faces +z.
 const heldG=[];
 const arrowParts=z=>[part(CYL,'#b98a52',[0,0,z],[Math.PI/2,0,0],[.014,.86,.014]),part(new T.ConeGeometry(.04,.13,6),'#c9d2d6',[0,0,z+.48],[Math.PI/2,0,0]),...[0,1,2].map(i=>part(BOX,i?'#e8384f':'#f4efe2',[Math.sin(i*2.094)*.035,Math.cos(i*2.094)*.035,z-.36],[0,0,-i*2.094],[.008,.07,.16]))];
@@ -503,7 +547,7 @@ const tungG=(()=>{const H=Math.PI/2,c=(k,z,r,l,y=.05)=>part(CYL,k,[0,y,z],[H,0,0
 // muzzle flash: a hot cone with side petals
 const flashM=new T.MeshBasicMaterial({color:'#ffcf6b',transparent:true,opacity:.9,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
 const flashG=bake([part(CONE,'#fff',[0,0,.26],[Math.PI/2,0,0],[.075,.6,.075]),...[0,1,2,3,4].map(i=>{const a=i*TAU/5;return part(CONE,'#fff',[Math.cos(a)*.13,Math.sin(a)*.13,.07],[Math.PI/2-Math.sin(a)*1.1,0,-Math.cos(a)*1.1],[.035,.3,.035])})]);
-const clothMat=newMat(9,.35);
+const clothMat=newMat(14,.35,'cloth');
 function makeHero([A,A2,B,B2],sk){
 const hero=new T.Group(),upper=new T.Group(),gearM={};hero.add(upper);
 const C=[A,A2,B,B2],put=(n,...t)=>{const q=mesh(model(n,...t),/hero/.test(n)?clothMat:mat);upper.add(q);return q};put('herobody',...C);
@@ -1013,7 +1057,11 @@ const CARBOX=new Set();const cars=CARS.map(([x,z,yaw,c,fuel,kind='car'],i)=>{con
  const q={i,k,m,h,body,glass,hood,wheels,off:0,hull:k.life,fuse:0,mine:false,spin:0,steer:0,lx:x,lz:z,ly:yaw,p:m.position,to:V(x,0,z),yaw,ty:yaw,v:0,fuel,by:0,box:{x0:0,x1:0,z0:0,z1:0,y1:k.h,lip:.05}};boxes.push(q.box);CARBOX.add(q.box);return q});
 // ---------- places behind a door: the plant and the shelter. The rooms float far above the city, out of sight, and a door or hatch leads there
 const SKY=60,D=[{door:V(0,0,-42.4),in:V(0,SKY,-53.6),x0:-11,x1:11,z0:-68,z1:-52,h:5.2},{door:V(0,SKY,-65.2),in:V(0,SKY,10.6),x0:-4,x1:4,z0:-12,z1:12,h:3.4}],placeOf=p=>p.y<50?-1:p.z<-40?0:1;
-const roomM=new T.MeshLambertMaterial({vertexColors:true,emissive:'#2a2822'}),glowG=new T.MeshBasicMaterial({color:'#8dff5a',transparent:true,opacity:.8}),dens=D.map((q,n)=>{const g=new T.Group(),kids=[],parts=[],Y=SKY,W=n?'#6d6a5e':'#7e8f7c',F=n?'#4b473f':'#5b635c';
+const roomM=new T.MeshLambertMaterial({vertexColors:true,emissive:'#2a2822'});
+// bunker: old concrete with stains, seams between the poured slabs and damp near the floor
+roomM.onBeforeCompile=q=>{q.uniforms.wallT={value:wallT};q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');q.fragmentShader='varying vec3 vWp;uniform sampler2D wallT;\n'+q.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+{vec3 g=abs(normalize(cross(dFdx(vWp),dFdy(vWp))));vec2 u=g.y>.6?vWp.xz:g.x>g.z?vWp.zy:vWp.xy;vec3 t=texture2D(wallT,u/2.1).rgb;float s=texture2D(wallT,u/5.3).b,d=texture2D(wallT,vec2(u.x*.5,u.y*.06)).b;vec2 e=abs(fract(u/vec2(2.4,1.7))-.5);float seam=smoothstep(.488,.497,max(e.x,e.y));diffuseColor.rgb*=(.55+.6*t.g)*(.72+.5*s);diffuseColor.rgb*=1.-.45*seam;if(g.y<.6){diffuseColor.rgb*=1.-.4*smoothstep(.45,.8,d);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.15,.1),smoothstep(1.1,.0,vWp.y-60.+s*.6)*.55);}}`)};
+const glowG=new T.MeshBasicMaterial({color:'#8dff5a',transparent:true,opacity:.8}),dens=D.map((q,n)=>{const g=new T.Group(),kids=[],parts=[],Y=SKY,W=n?'#6d6a5e':'#7e8f7c',F=n?'#4b473f':'#5b635c';
  const w=(x0,x1,z0,z1,y0,y1,c,hard=1)=>{parts.push(part(BOX,c,[(x0+x1)/2,Y+(y0+y1)/2,(z0+z1)/2],[0,0,0],[x1-x0,y1-y0,z1-z0]));if(hard)kids.push({x0,x1,z0,z1,y0:Y+y0,y1:Y+y1,ceil:y0>=q.h})},{x0,x1,z0,z1,h}=q;
  w(x0-1,x1+1,z0-1,z1+1,-1,0,F);w(x0-1,x1+1,z0-1,z1+1,h,h+.6,n?'#3d3a33':'#4a544c');w(x0-1,x0,z0-1,z1+1,0,h,W);w(x1,x1+1,z0-1,z1+1,0,h,W);w(x0,x1,z0-1,z0,0,h,W);w(x0,x1,z1,z1+1,0,h,W);
  for(const e of[x0+.04,x1-.04])w(e-.04,e+.04,z0,z1,1.1,1.3,n?'#c8973a':'#f0c23c',0);
@@ -1384,7 +1432,7 @@ function animate(dt){
  {const up=cam.position.y>50;for(const q of sharks)q.g.visible=q.p.y>50===up;for(const q of falling)q.g.visible=q.p.y>50===up;for(const q of loot)q.g.visible=q.y>50===up;for(const m of mates.values())if(m.p.y>50!==up)m.h.hero.visible=m.tag.visible=false}
  for(const q of loot){q.g.children[0].rotation.y+=dt*1.6;q.g.position.y=q.y+1+Math.sin(time*2.4+q.p.x)*.1}
  for(const q of bars){const a=9-q.t;q.g.scale.y=Math.max(.05,a<.28?Math.sin(a/.28*1.9)/Math.sin(1.9):q.t<1.2?.35+.65*q.t/1.2:1);const m=q.g.children[0];m.position.x=q.t<2?Math.sin(q.t*55)*.025:0}
- if((stormT-=dt)<=0){stormT=rnd(9,20);flash=calm?0:.5;setTimeout(()=>{if(state==='play'){hiss(1.8,260,.5);tone(60,30,1.2,.12,'sine')}},rnd(300,1100))}flash=Math.max(0,flash-dt);hemi.intensity=.8+(flash>.38||flash>.12&&flash<.26?.8:0);
+ if((stormT-=dt)<=0){stormT=rnd(9,20);flash=calm?0:.5;setTimeout(()=>{if(state==='play'){hiss(1.8,260,.5);tone(60,30,1.2,.12,'sine')}},rnd(300,1100))}flash=Math.max(0,flash-dt);hemi.intensity=HEMI+(flash>.38||flash>.12&&flash<.26?1.6:0);
  shake=Math.max(0,shake-dt*1.4);hitT=Math.max(0,hitT-dt);$('aim').className='hud'+(scoped()?' sc':'')+(hitT>.1?' head':hitT>0?' hit':'');const h=$('hurt');if(+h.style.opacity>0)h.style.opacity=Math.max(0,h.style.opacity-dt*2.2);
  if(msgT>0&&(msgT-=dt)<=0)$('msg').style.opacity=0;
  sun.target.position.copy(P.p);sun.position.copy(P.p).add(V(-46,58,34));
@@ -1594,7 +1642,7 @@ function tick(dt){
  if(state==='play')step(dt);if(state!=='pause'&&!frozen())animate(dt);
  if(state==='menu'){const w=innerWidth>640?-1.6:0;cam.position.set(1.6+Math.sin(time*.3)*.2,1.35,13.2);cam.lookAt(1.3+w,2.35,6)}
  else if(state==='won'||state==='over'){me.hero.rotation.x=0;const a=time*.2;cam.position.set(P.p.x+Math.sin(a)*7,4,P.p.z+Math.cos(a)*7);cam.lookAt(P.p.x,2,P.p.z)}
- netTick(dt);sky.position.copy(cam.position);if(state!=='pause')weather(dt);R.render(scene,cam);hud()}
+ netTick(dt);sky.position.copy(cam.position);skyU.T.value=time;if(state!=='pause')weather(dt);R.render(scene,cam);hud()}
 function boot(d){
  if(d?.wave>1){wave=clamp(d.wave|0,1,WAVES);kills=d.kills|0;$('sub').textContent=`O jogo foi atualizado. Você continua da onda ${wave}.`;$('go').textContent='Continuar'}
  // posed scene behind the title
@@ -1602,7 +1650,7 @@ function boot(d){
  [['normal',3.9,5.3,2],['fast',.3,5.2,-1],['tank',9,8.5,-9],['z0',.6,0,4.5],['z1',5.8,0,3],['z2',3.4,0,-1],['z1',-1.5,0,-3]].forEach(([k,x,y,z],i)=>{const s=shark(k,x,z,y);s.face=.2;});
  $('go').disabled=false;if($('go').textContent==='Carregando...')$('go').textContent='Jogar';requestAnimationFrame(frame)}
 window.game={climbAt,windowAhead,knock,bite,lie,get shells(){return shells},get stuck(){return stuck},ram,dan,through,stomped,waveSize,pools,vault,get holes(){return holes},openWall,mendWalls,batter,wallAt,rayBox,face,doors,D,den,placeAct,placeOf,atGate,trap3,trail:()=>trail,fah,crewB,setSkin,get skin(){return SK},SHOTS,get film(){return film},tick,net,mates,startAll,ouch,get s(){return{state,wave,sharks,todo,P,bullets,boss,kills,rings,items,bars,nades,falling,rest,cam,info:R.info.render}},begin,look:(a,c)=>{yaw=a;pitch=c},set fire(v){fire=v},hurt,play,spawn,barrier,grenade,heal,pick,shoot,punch,useCar,bang,setOff,shotCar,hurtCar,get loosew(){return loosew},RIDES,cars,panes,loot:()=>loot,sees,field,climb,get shards(){return{loose:loose.length,down:shardI.count}},boxes,houses,launch,shatter,ensnare,cam,roofed,set aim(v){P.aim=v},keys,scene,R,M,UPS,retune,gainXp,openBag,closeSheet,get sheet(){return sheet},cycle,ignite,burnAt,get fx(){return{booms,smokes,crocs,burns,alight,flames}}};
-const hot=window.claude?.hot;hot?.snapshot?.(()=>state==='won'?{}:{wave,kills,own:P.own,gear:P.gear});hot?.ready?hot.ready(boot):boot(hot?.data??{});
+ready();const hot=window.claude?.hot;hot?.snapshot?.(()=>state==='won'?{}:{wave,kills,own:P.own,gear:P.gear});hot?.ready?hot.ready(boot):boot(hot?.data??{});
 }
 </script>
 </body>
