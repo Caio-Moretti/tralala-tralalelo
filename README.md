@@ -1,6 +1,6 @@
 # Lá, tralalá, tralaleló
 
-A 3D third-person shooter that runs in the browser, on desktop and on phones. Survive 16 waves of zombies and Tralaleros in a rainy abandoned city with buildings to enter, windows to break, cars to drive and weapons to find. Bosses: Tung Tung Sahur, the giant Tralalero Tralala, Brr Brr Patapim and, in the last wave, O Caçador, who cannot be hurt: hide from the light of its eye until the time runs out.
+A 3D third-person shooter that runs in the browser, on desktop and on phones. Survive 16 waves of zombies and Tralaleros in a rainy abandoned city with buildings to enter, windows to break, cars to drive and weapons to find. Bosses: Tung Tung Sahur, the giant Tralalero Tralala, Brr Brr Patapim and, in the last wave, Six Seven, a giant who cannot be hurt: hide from the light of its eye until the time runs out.
 
 Play alone, or with up to 3 friends using a 4-letter room code.
 
