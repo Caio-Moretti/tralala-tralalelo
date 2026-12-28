@@ -1,6 +1,6 @@
 """Furniture for the insides of the buildings. Every piece stands on y=0, centred, and faces +z."""
 import math, random
-from lib import box, cyl, ell, rod, tube, model
+from lib import blend, box, cyl, ell, rod, torus, tube, model, smooth
 
 WOOD, DARK, PALE = '#8a6242', '#5b4030', '#b88d61'
 
@@ -129,6 +129,46 @@ def picture():
     return [b('#6b4a33', (0, 0, .02), (.86, .64, .05), bev=.2), b('#9cc0c4', (0, .08, .05), (.72, .34, .01)), b('#7a9a52', (0, -.15, .05), (.72, .2, .012)), ell('#f0c23c', (.18, .13, .055), (.07, .07, .01), seg=10, rows=4), b('#c65a4a', (-.14, -.03, .057), (.16, .14, .01))]
 
 
+def bathtub():
+    """Old enamel tub on iron feet, with a grimy inside, a curtain rail and a torn curtain."""
+    import numpy as np
+    from lib import grid
+    c, rows = '#e6e3d8', []
+    for y, k in ((.17, .72), (.24, .84), (.38, .93), (.56, .98), (.62, 1.04), (.655, 1.05), (.65, .99), (.6, .93), (.4, .87), (.26, .76), (.22, .5), (.215, .05)):
+        rows.append([(math.copysign(abs(math.cos(a)) ** .55, math.cos(a)) * .83 * k, y + .05 * (math.cos(a) > .2) * (y > .5), math.copysign(abs(math.sin(a)) ** .7, math.sin(a)) * .4 * k) for a in np.linspace(math.tau, 0, 44, endpoint=False)])
+    t = grid(rows, c, cap=True)
+    if (t.normals()[:44] * t.V[:44])[:, 0].sum() < 0:
+        t.F = t.F[:, ::-1]
+    x, y, z = t.V.T
+    t.mix('#8c7a5c', smooth(.5, .2, y) * .55).mix('#7c4527', (np.sin(x * 19 + 3 * np.sin(z * 23)) * .5 + .5) ** 6 * .6)
+    p = [t] + [ell('#54483c', (sx * .56, .1, sz * .26), (.07, .11, .06), seg=10, rows=8) for sx in (-1, 1) for sz in (-1, 1)]
+    p += [tube('#aab4b4', [(-.9, .1, -.1), (-.9, .86, -.1), (-.86, .94, -.1), (-.72, .93, -.1), (-.7, .84, -.1)], [.022] * 5, 8, 20)] + [cyl('#b5543f', (-.9, .82, -.1 + s * .09), (.035, .05, .035), (math.pi / 2, 0, 0), 10) for s in (-1, 1)]
+    p += [rod('#8f9a9e', (sx * .84, .6, -.38), (sx * .84, 2.0, -.38), .016, seg=7) for sx in (-1, 1)] + [rod('#8f9a9e', (-.84, 2.0, -.38), (.84, 2.0, -.38), .016, seg=7)]
+    rows = [[(x, y + (.1 * math.sin(x * 9) if y < .5 else 0), -.38 + .035 * math.sin(x * 34 + y)) for x in np.linspace(-.8, .5, 54)] for y in np.linspace(.42, 1.98, 9)]
+    q = grid(rows, '#7fa3a0', cap=False, closed=False)
+    back = q.copy()
+    back.F = back.F[:, ::-1]
+    for g in (q, back):
+        g.mix('#4e6b69', (np.sin(g.V[:, 0] * 34 + g.V[:, 1]) * .5 + .5) * .6).mix('#5b5138', smooth(.9, .4, g.V[:, 1]) * .6)
+    return p + [q, back]
+
+
+def mureta():
+    """A broken stretch of brick wall, high enough to hide a person."""
+    rng, p = random.Random(8), [b('#8a8378', (0, .09, 0), (2.7, .18, .5))]
+    for r in range(9):
+        y, w = .26 + r * .155, .3
+        n = 9 if r < 7 else (6 if r == 7 else 3)
+        for i in range(n):
+            x = -1.35 + w * (i + .5 + .5 * (r % 2)) if r % 2 == 0 or i < n - 1 else 1.27
+            if r % 2 and i == n - 1 and n < 9:
+                continue
+            p.append(b(rng.choice(('#93503c', '#a35d45', '#7d4535', '#8b5a48')), (min(x, 1.2), y, rng.uniform(-.012, .012)), (w - .025, .135, .32), (0, rng.uniform(-.02, .02), rng.uniform(-.01, .01)), .1))
+    p.append(b('#b5aa98', (0, .8, 0), (2.62, 1.2, .27), bev=.02))
+    p += [b(rng.choice(('#93503c', '#7d4535')), (rng.uniform(-1.4, 1.5), .06, rng.choice((-1, 1)) * rng.uniform(.35, .6)), (.27, .12, .15), (0, rng.uniform(0, 3), rng.uniform(-.2, .2)), .1) for _ in range(6)]
+    return p
+
+
 def build():
-    for f in (sofa, armchair, coffee, tv, shelf, table, chair, counter, stove, fridge, bed, wardrobe, night, desk, plant, floorlamp, crate, picture):
+    for f in (sofa, armchair, coffee, tv, shelf, table, chair, counter, stove, fridge, bed, wardrobe, night, desk, plant, floorlamp, crate, picture, bathtub, mureta):
         model(f.__name__, f(), .5, .35)
