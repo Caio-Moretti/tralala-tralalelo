@@ -828,8 +828,7 @@ function startWave(list){carReset(true);
  if(list)todo=list.slice();net.list=todo.slice();
  // a squad marches on the nuclear plant in every wave, and the players have to defend it
  den.hp=100;den.last=100;den.said=0;
- if(hosting()){const T=targets().map(u=>u.p),w=spots.filter(([x,z])=>{const d=Math.hypot(x-GATE.x,z-GATE.z);return d>28&&d<62&&z>-70&&T.every(p=>Math.hypot(x-p.x,z-p.z)>18)});
-  for(let i=0,n=guardsOf(wave);i<n;i++){const k=['z3','normal','z0','tank','z4','normal'][i%6],[x,z]=(w.length?w:spots)[Math.random()*(w.length||spots.length)|0],q=shark(wave<3?['z0','normal','z1'][i%3]:k,x+rnd(-2,2),z+rnd(-2,2),0);q.gate=V((i%2?-1:1)*(4+(i>>1)*1.7),0,GATE.z-1+(i%3)*1.4);pushOut(q.p,girth(q),0);q.guard=true}}
+ if(hosting()){for(let i=0,n=guardsOf(wave);i<n;i++){const k=['z3','normal','z0','tank','z4','normal'][i%6],[x,z]=ringSpot(),q=shark(wave<3?['z0','normal','z1'][i%3]:k,x,z,0);q.squad=true;q.gate=V((i%2?-1:1)*(4+(i>>1)*1.7),0,GATE.z-1+(i%3)*1.4);pushOut(q.p,girth(q),0);q.guard=true}}
  ambush();
 }
 function shark(kind,x,z,y){const zed=kind[0]==='z'||kind==='p0'||kind==='pt',giant=kind==='tung'||kind==='pata'||kind==='z5',low=zed||giant||kind==='npc',k=KIND[kind]||KIND.zombie,g=sharkModel(kind),hp=k.hp*(BOSS[kind]?1+(crew()-1)*.6:1+wave*.05);if(!low)y=Math.max(y,2.1*k.s);g.position.set(x,y,z);g.scale.setScalar(k.s);
@@ -837,10 +836,10 @@ function shark(kind,x,z,y){const zed=kind[0]==='z'||kind==='p0'||kind==='pt',gia
 let eid=0;
 // the squad that attacks the plant: it walks to the gate and hits it. Whoever hurts them or comes very close gets chased for a while
 const GATE=V(0,0,-38);
-function sieging(q,U,hidden,dt){if(!q.gate)return false;q.mad=Math.max(0,(q.mad||0)-dt);if(!hidden&&gap(U.p,q.p)<8&&Math.abs(U.p.y-q.p.y)<3)q.mad=Math.max(q.mad,3);return q.guard=den.hp>0&&!(q.mad>0)&&placeOf(q.p)<0}
+function sieging(q,U,hidden,dt){if(!q.gate)return false;q.mad=Math.max(0,(q.mad||0)-dt);if(!hidden&&gap(U.p,q.p)<(q.squad?8:15)&&Math.abs(U.p.y-q.p.y)<(q.kind==='sky'?12:3))q.mad=Math.max(q.mad,q.squad?3:5);return q.guard=den.hp>0&&!(q.mad>0)&&placeOf(q.p)<0}
 const atGate=q=>q.gate&&q.guard&&!(q.net>0)&&Math.abs(q.p.x)<13&&q.p.z<-32.5&&q.p.z>-45,beat=q=>V(q.gate.x+Math.sin(time*1.3+q.ph)*.7,0,q.gate.z+Math.cos(time*1.1+q.ph)*.5);
 // the plant's life, on every screen; only the host takes it away. A few attackers need over a minute, a full squad about 45 seconds
-function plantTick(dt){if(hosting()&&den.hp>0){const n=guardsOf(wave),at=sharks.filter(atGate);den.hp=Math.max(0,den.hp-at.length*dt*(1.1+.12*n)/n);
+function plantTick(dt){if(hosting()&&den.hp>0){const n=guardsOf(wave),at=sharks.filter(atGate);den.hp=Math.max(0,den.hp-Math.min(at.length,n)*dt*(1.1+.12*n)/n);
   for(const q of at)if((q.hew=(q.hew||rnd(0,1))-dt)<=0){q.hew=rnd(.8,1.3);if(q.low)q.slam=.3;else{const t=q.tg;q.tg={p:V(q.p.x*.6,.6,-43)};q.g.updateMatrixWorld();for(let i=0;i<2;i++)bullet(q,V(i?1.2:-1.2,.05,2),20,.05);q.tg=t}}}
  const near=nearby(GATE)*(P.p.y<50?1:.3);
  if(den.hp>den.last)den.last=den.hp;
@@ -854,6 +853,10 @@ function crown(s){boss=s;s.dive=5;tone(70,40,1.6,.3,'sawtooth');if(s.kind==='tun
 const spots=[];for(let i=-7;i<7;i++)for(let j=-7;j<7;j++){const x=i*22+11,z=j*22+11;if(Math.max(Math.abs(x),Math.abs(z))<HALF&&!inside(x,z))spots.push([x,z])}
 const spotAt=(lo,hi)=>{const a=spots.filter(q=>{const d=far(...q);return d>lo&&d<hi}),b=a.length?a:spots.filter(q=>far(...q)>lo),q=(b.length?b:spots)[Math.random()*(b.length||spots.length)|0];return[q[0]+rnd(-2.5,2.5),q[1]+rnd(-2.5,2.5)]};
 const far=(x,z)=>Math.min(...targets().map(u=>Math.hypot(x-u.p.x,z-u.p.z)),999);
+// a crossing around the plant, out of the players' faces
+function ringSpot(){const T=targets().map(u=>u.p),w=spots.filter(([x,z])=>{const d=Math.hypot(x-GATE.x,z-GATE.z);return d>28&&d<62&&z>-70&&T.every(p=>Math.hypot(x-p.x,z-p.z)>18)}),a=w.length?w:spots,q=a[Math.random()*a.length|0];return[q[0]+rnd(-2,2),q[1]+rnd(-2,2)]}
+// the whole wave marches on the plant while it stands; only the bosses go straight for the players
+function march(kind){if(BOSS[kind]||!(den.hp>0))return spawn(kind);const[x,z]=ringSpot(),sky=kind==='sky',q=shark(kind,x,z,sky?ALT:0);q.gate=V(rnd(3.5,10)*(Math.random()<.5?-1:1),0,rnd(-39,-33));if(!sky)pushOut(q.p,girth(q),0);q.guard=true;puff(V(x,sky?ALT:.4,z),q.low?['#6d6661',kind[0]==='p'?'#6b9640':'#7dff5a']:['#8b7f72','#9fb6b9'],12,4)}
 function spawn(kind){
  if(kind==='boss'){const s=shark(kind,THRONE.x,THRONE.z,13);crown(s);s.cool=4;jumpTo(s,0,-13,2.6,9);return}
  if(BOSS[kind]){const[x,z]=spotAt(kind==='z5'?20:17,44),s=shark(kind,x,z,0);s.cool=3;crown(s);puff(V(x,1,z),['#6d6661','#8b7f72'],24,8,.4);return}
@@ -1157,7 +1160,7 @@ function step(dt){if(P.picks>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())retu
  if(!hosting())follow(dt);else{
  const T0=targets();if((navT-=dt)<=0){navT=.25;const ps=(T0.length?T0.map(u=>u.p):[P.p]).map(p=>placeOf(p)>=0?D[0].door:upstairs(p)?.foot||p);field(ps,doors);parked();field(ps,around)}
  if(net.on&&!T0.length&&(todo.length||sharks.length)&&(net.fall+=dt)>2.5){net.fall=0;kills=0;fresh();startAll(1);say('Todo mundo caiu','O jogo volta para a onda 1');return}else if(T0.length)net.fall=0;
- const cap=Math.min(small?17:32,10+wave*4+(crew()-1)*3);if(todo.length&&(spawnT-=dt)<=0&&foes()<cap){spawn(todo.shift());spawnT=waveSize(wave)>40?.28:.5}
+ const cap=Math.min(small?17:32,10+wave*4+(crew()-1)*3);if(todo.length&&(spawnT-=dt)<=0&&foes()<cap){march(todo.shift());spawnT=waveSize(wave)>40?.28:.5}
  if(boss&&boss.hp>0&&boss.kind!=='z5'&&(addT-=dt)<=0){addT=9;if(sharks.length<12){const it=[Math.random()<.5?'ammo':'hp',r2(P.p.x+rnd(-12,12)),r2(P.p.z+rnd(-12,12))];item(...it);tell(['i',...it])}}
  if(!todo.length&&!foes()&&!falling.some(q=>q.kind!=='npc'&&!q.zed||isBoss(q))){if(wave===WAVES){tell(['v']);end(true);return}if(!rest){rest=3.5;tell(['c']);cleared()}else if((rest-=dt)<=0){wave++;startWave();tell(['w',wave,todo])}}
  // sharks
@@ -1172,7 +1175,7 @@ function step(dt){if(P.picks>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())retu
   if(q.leap&&q.leap.low){const L=q.leap;L.t-=dt;const k=clamp(1-L.t/L.l,0,1),a=k<.5,u=a?k*2:k*2-1,x=q.p.x,z=q.p.z;q.p.set(a?L.x0+(L.mx-L.x0)*u:L.mx+(L.x-L.mx)*u,a?L.y0+(L.low-L.y0)*u*u*(3-2*u):L.low+(G-L.low)*u*u*(3-2*u),a?L.z0+(L.mz-L.z0)*u:L.mz+(L.z-L.mz)*u);q.v.set((q.p.x-x)/(dt||1),0,(q.p.z-z)/(dt||1));if(L.t<=0){q.leap=null;q.dive=rnd(2.4,4.4);q.v.multiplyScalar(.4);pushOut(q.p,girth(q),0,true)}continue}
   if(q.leap){const L=q.leap;L.t-=dt;const k=clamp(1-L.t/L.l,0,1),e=k*k*(3-2*k);q.v.set((L.x-L.x0)/L.l,0,(L.z-L.z0)/L.l);q.p.set(L.x0+(L.x-L.x0)*e,L.y0+(G-L.y0)*e+Math.sin(Math.PI*Math.pow(k,.8))*L.h,L.z0+(L.z-L.z0)*e);if(L.t<=0){q.leap=null;q.dive=big?rnd(6,9):rnd(6,11);q.v.set(0,0,0);pushOut(q.p,girth(q),0,true)}continue}
   const see=big||(!(hidden&&d2>9)&&sees(sky?q.p.clone():q.p.clone().setY(Math.min(q.p.y,1.7+B)),eye));let goal;
-  if(sieging(q,U,hidden,dt))goal=gap(q.p,q.gate)>6?route2(q):beat(q);
+  if(sieging(q,U,hidden,dt))goal=gap(q.p,q.gate)>6?sky?q.gate.clone():route2(q):beat(q);
   else if(big){const l=Math.hypot(U.p.x,U.p.z)||1;goal=V(U.p.x/l*12,0,U.p.z/l*12);if(goal.dot(q.p)<0||Math.abs(goal.x*q.p.z-goal.z*q.p.x)>90){const a=Math.atan2(q.p.z,q.p.x),w=Math.atan2(goal.z,goal.x)-a,t=a+Math.sign(Math.atan2(Math.sin(w),Math.cos(w)))*.5;goal=V(Math.cos(t)*12.5,0,Math.sin(t)*12.5)}}
   else if(out)goal=out.clone();else if(!see)goal=B?q.p.clone():hidden?roam(q):route(q.p,around);
   else{q.a+=dt*.4*(q.ph>4.5?1:-1);const o=sky?6:d2>9?1.5:3;goal=V(U.p.x+Math.cos(q.a)*o,0,U.p.z+Math.sin(q.a)*o);}
