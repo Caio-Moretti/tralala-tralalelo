@@ -138,7 +138,7 @@ body:not(.playing) .hud,body:not(.playing) #touch{visibility:hidden}
 <p id="neterr" role="alert"></p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="models.js?v=8"></script>
+<script src="models.js?v=9"></script>
 <script>
 if(!window.THREE){document.getElementById('sub').textContent='Não consegui carregar o 3D. Confira a internet e recarregue a página.';document.getElementById('go').hidden=true}
 else{
@@ -511,18 +511,29 @@ const cap=put('herocap',...C);gearM.capacete=[put('helmet')];gearM.colete=[put('
 const legM=sk&&sk[2]?clothMat.clone():clothMat;if(legM!==clothMat){legM.onBeforeCompile=clothMat.onBeforeCompile;legM.customProgramCacheKey=clothMat.customProgramCacheKey;legM.color.set(LOOKS[2][1][sk[2]]).multiplyScalar(1.25)}
 const hat=headgear(sk?sk[3]:0),ex=extra(sk?sk[4]:0,A);upper.add(hat,ex);
 const heroLegs=[-.18,.18].map(x=>{const l=mesh(model('heroleg'),legM),c=mesh(model('pants')),q=mesh(model('boot'));l.scale.setScalar(.62);l.position.set(x,.86,0);l.add(c,q);gearM['calça'].push(c);gearM.bota.push(q);hero.add(l);return l});
-const arms=new T.Group();arms.position.set(0,1.28,.08);upper.add(arms);arms.add(mesh(model('heroarms',...C),clothMat));
+const arms=new T.Group();arms.position.set(0,1.28,.08);upper.add(arms);const hold=mesh(model('heroarms',...C),clothMat),box=[1,-1].map(k=>{const s=k>0?'L':'R',up=mesh(model('fistup'+s,...C),clothMat),low=mesh(model('fistlow'+s,...C),clothMat);up.visible=low.visible=false;arms.add(up,low);return{k,up,low,at:V(k*.34,-.46,.1)}});arms.add(hold);
 const held=['xm8','glock','pickaxe','ump','revolver','mp40','bomb12','bazooka','axe','netgun','glock','crocgun','miniuzi','bow','bat','sniper','tungun','hand'].map((n,i)=>{heldG[i]=n==='hand'?new T.BufferGeometry():n==='tungun'?tungG:n==='sniper'?sniperG:n==='bow'?bowG:n==='bat'?batG:model(n);const m=mesh(heldG[i]);m.position.set(-.26,-.08,.56);m.visible=false;arms.add(m);return m});
 const left=mesh(heldG[1]);left.position.set(.3,-.08,.56);left.visible=false;arms.add(left);const muzzle=new T.Mesh(flashG,flashM);muzzle.visible=false;arms.add(muzzle);scene.add(hero);
- const can=mesh(model('gascan'));can.position.set(0,-.02,.62);can.visible=false;arms.add(can);return{hero,upper,gearM,cap,heroLegs,arms,held,muzzle,left,can,hat,ex,hatted:!!(sk&&sk[3]),shades:!!(sk&&sk[4]===1)}}
+ const can=mesh(model('gascan'));can.position.set(0,-.02,.62);can.visible=false;arms.add(can);return{hero,upper,gearM,cap,heroLegs,arms,hold,box,held,muzzle,left,can,hat,ex,hatted:!!(sk&&sk[3]),shades:!!(sk&&sk[4]===1)}}
+const PUNCH=.42,DOWNY=V(0,-1,0);
+// bare arms: they hang while walking, come up to the chin in a fight, and strike one at a time. Two bones per arm, the elbow follows the fist
+function boxing(h,q,run,fp){const on=GUNS[q.gun].fist&&!q.fill||q.punch>0,u=q.punch>0?1-q.punch/PUNCH:1,side=q.fist||1,hit=q.punch>0?(u<.24?1-(1-u/.24)**3:u<.42?1:1-((u-.42)/.58)**1.6):0;
+ h.hold.visible=!on;for(const a of h.box)a.up.visible=a.low.visible=on;if(q.punch>0)q.brawl=time+2.6;h.upper.rotation.y=on&&!fp?-side*.42*hit:0;if(!on)return 0;
+ const guard=fp||q.brawl>time||q.punch>0,sw=run?Math.sin(q.step*1.7):0,br=Math.sin(time*2.4)*.008;
+ for(const a of h.box){const k=a.k,mine=k===side,to=guard?V(k*.17,(mine?.09:.13)+br+(run?Math.abs(sw)*.02:0),.36):V(k*.37,-.47+Math.abs(sw)*.05,.06+k*sw*.24);
+  if(q.punch>0&&mine)to.set(k*(.17-.13*hit),.1+.06*hit,.36+.42*hit);else if(q.punch>0)to.set(k*.16,.12,.3-.06*hit);
+  if(q.punch>0&&mine)a.at.copy(to);else a.at.lerp(to,.3);
+  const S=V(k*.31,.03,-.05+(mine?.2*hit:0)),d=a.at.clone().sub(S),L1=.31,L2=.36,l=clamp(d.length(),.12,L1+L2-.005),n=d.normalize(),c=(L1*L1+l*l-L2*L2)/(2*L1*l),pole=V(k*.55,-1,-.25);pole.addScaledVector(n,-pole.dot(n)).normalize();
+  const E=S.clone().addScaledVector(n,L1*c).addScaledVector(pole,L1*Math.sqrt(Math.max(0,1-c*c)));a.up.position.copy(S);a.up.quaternion.setFromUnitVectors(DOWNY,E.clone().sub(S).normalize());a.low.position.copy(E);a.low.quaternion.setFromUnitVectors(DOWNY,S.addScaledVector(n,l).sub(E).normalize())}
+ return hit}
 // place and animate a hero from plain player data
 function pose(h,q,yaw,pitch){const{hero,upper,heroLegs,arms,held,muzzle}=h;
  hero.position.copy(q.p);hero.rotation.set(q.down?1.45:0,yaw,0,'YXZ');if(q.down)hero.position.y+=.35;
  const run=Math.hypot(q.v.x,q.v.z)>1,sw=run?Math.sin(q.step*1.7)*.75:0;heroLegs.forEach((l,i)=>l.rotation.x=q.air?[-.5,.4][i]:i?-sw:sw);upper.rotation.x=0;upper.position.y=run?Math.abs(Math.cos(q.step*1.7))*.05:0;
- held.forEach((m,i)=>m.visible=i===q.gun);arms.rotation.x=-pitch*.9+(q.rel?.5:GUNS[q.gun].fist&&!(q.punch>0)?.55+(run?Math.sin(q.step*1.7)*.12:0):0);
+ held.forEach((m,i)=>m.visible=i===q.gun);arms.rotation.x=-pitch*.9+(q.rel?.5:GUNS[q.gun].fist&&!(q.punch>0||q.brawl>time)?pitch*.9:0);
  const u=Math.min(1,q.swing/.3);for(const i of[2,8,14])held[i].rotation.x=q.swing?-.7+Math.sin((1-u)*Math.PI)*2.4:-.35;if(q.gun===2||q.gun===8||q.gun===14)arms.rotation.x+=q.swing?-Math.sin(u*Math.PI)*.7:0;
- held[q.gun].position.z=.56-(q.flash>0?(GUNS[q.gun].boom?.16:.06):0);const pu=q.punch>0?Math.sin((1-q.punch/.32)*Math.PI):0;arms.position.set(0,1.28+pu*.1,.08+pu*.42);arms.rotation.y=pu*.45;if(pu)held[q.gun].visible=false;
- muzzle.visible=q.flash>0;muzzle.position.set(-.26,GUNS[q.gun].tung?-.03:q.gun===7||q.gun===11?.11:-.05,[1.6,.98,1,1.42,1.15,1.6,1.75,1.6,1,1.5,.98,2,1.05,1.2,1,2.02,1.8,1][q.gun]);if(q.gun===10||q.twin){const L=h.left;L.geometry=heldG[q.gun];L.visible=!pu&&!GUNS[q.gun].melee;L.position.z=.56-(q.flash>0&&q.hand?.06:0);if(q.hand&&L.visible)muzzle.position.x=.3}else h.left.visible=false;muzzle.scale.setScalar(rnd(.7,1.4));
+ held[q.gun].position.z=.56-(q.flash>0?(GUNS[q.gun].boom?.16:.06):0);const pu=boxing(h,q,run,q===P&&P.fp&&!P.car&&!P.down);arms.position.set(0,1.28,.08);if(q.punch>0){held[q.gun].visible=false;if(!q.air){const s=q.fist||1;upper.rotation.x=.16*pu;heroLegs[s>0?1:0].rotation.x-=.4*pu;heroLegs[s>0?0:1].rotation.x+=.3*pu}}
+ muzzle.visible=q.flash>0;muzzle.position.set(-.26,GUNS[q.gun].tung?-.03:q.gun===7||q.gun===11?.11:-.05,[1.6,.98,1,1.42,1.15,1.6,1.75,1.6,1,1.5,.98,2,1.05,1.2,1,2.02,1.8,1][q.gun]);if(q.gun===10||q.twin){const L=h.left;L.geometry=heldG[q.gun];L.visible=!(q.punch>0)&&!GUNS[q.gun].melee;L.position.z=.56-(q.flash>0&&q.hand?.06:0);if(q.hand&&L.visible)muzzle.position.x=.3}else h.left.visible=false;muzzle.scale.setScalar(rnd(.7,1.4));
  if(h.ex.cape)h.ex.cape.rotation.x=Math.min(1.1,Math.hypot(q.v.x,q.v.z)*.075)+Math.sin(time*5)*.05;if(h.ex.wings)h.ex.wings.forEach((w,i)=>w.rotation.y=(i?1:-1)*(.35+Math.sin(time*(q.air?16:3))*(q.air?.5:.14)));
  h.can.visible=!!q.fill;if(q.fill){held[q.gun].visible=h.left.visible=false;arms.rotation.x=.05;h.can.rotation.set(1.05+Math.sin(time*9)*.06,0,0)}
  if(q.floor>0&&!q.down){if(q!==P)q.floor=Math.max(0,q.floor-.016);const k=lie(q.floor);hero.rotation.x=-1.42*k;hero.position.y+=.28*k;heroLegs[0].rotation.x=-.75*k;heroLegs[1].rotation.x=-.3*k;arms.rotation.x=-1.2*k}
@@ -788,9 +799,9 @@ function crocTick(dt){if(crocs.length&&(huntT-=dt)<=0){huntT=.3;const a=sharks.f
   if(q.t<=0){puff(q.p.clone().setY(q.p.y+.5),q.tung?['#bd7d4c','#dba66c','#fff4e2']:['#5d9440','#d9d9a0','#fff4e2'],22,5,.22);scene.remove(q.m);q.m.m?.dispose()}}
  crocs=crocs.filter(q=>q.t>0)}
 // punch: works with anything in hand
-function punch(){if(!can()||P.punch>0||P.swing>0)return;P.punch=.32;P.fist=-(P.fist||-1);hiss(.1,1100,.14);const c=V(Math.sin(yaw),0,Math.cos(yaw)),from=P.p.clone().setY(P.p.y+1.5);for(const k of rayPanes(from,fwd(),1.9))shatter(k,true,fwd(),from.clone().addScaledVector(fwd(),1.2));
+function punch(){if(!can()||P.punch>0||P.swing>0)return;P.punch=PUNCH;P.fist=-(P.fist||-1);hiss(.1,1100,.14);const c=V(Math.sin(yaw),0,Math.cos(yaw)),from=P.p.clone().setY(P.p.y+1.5);for(const k of rayPanes(from,fwd(),1.9))shatter(k,true,fwd(),from.clone().addScaledVector(fwd(),1.2));
  let who=null,bd=2.3;for(const q of sharks){const v=q.p.clone().sub(P.p).setY(0),l=v.length()-q.s*(q.low?.45:1.4);if(l<bd&&q.p.y-(q.low?0:2.1*q.s)<P.p.y+2&&v.normalize().dot(c)>.45){bd=l;who=q}}
- if(who){hurt(who,45,V(c.x,.3,c.z),20);puff(who.p.clone().setY(Math.min(P.p.y+1.4,who.p.y+1.4)),['#fff4e2','#ffe27a'],8,4,.1);tone(160,60,.12,.3,'sine');if(!calm)shake=Math.max(shake,.14)}else{const d=fwd(),t=rayBox(from,d,1.9),q=face.q,p=from.clone().addScaledVector(d,t);if(t<1.9){const k=carOf(q);if(k)shotCar(k,p,20);else batter(wallAt(q,p),.13,p)}}}
+ if(who){hurt(who,45,V(c.x,.3,c.z),12,false,PUNCHED);puff(P.p.clone().addScaledVector(c,1.15).setY(Math.min(P.p.y+1.45,who.p.y+1.4)),['#fff4e2','#ffe27a'],10,4.5,.1);tone(160,60,.12,.34,'sine');hiss(.07,1900,.3);if(!calm)shake=Math.max(shake,.14)}else{const d=fwd(),t=rayBox(from,d,1.9),q=face.q,p=from.clone().addScaledVector(d,t);if(t<1.9){const k=carOf(q);if(k)shotCar(k,p,20);else batter(wallAt(q,p),.13,p)}}}
 const rayPanes=(a,d,max)=>panes.filter(k=>!k.gone&&slab(k,a,d,max)>=0).map(k=>k.glass);
 // walls give way: a few blows at the same spot crack it, then a doorway breaks open. Holes sit on the walking grid so zombies use them too
 const crackI=decal(60,c=>{c.strokeStyle='#17110ee6';c.lineCap='round';for(let i=0;i<9;i++){let a=i/9*TAU+rnd(-.2,.2),x=64,y=64;c.lineWidth=rnd(2.5,5);c.beginPath();c.moveTo(x,y);for(let k=0;k<5;k++){a+=rnd(-.6,.6);x+=Math.cos(a)*rnd(8,14);y+=Math.sin(a)*rnd(8,14);c.lineTo(x,y);c.lineWidth*=.9}c.stroke();if(i%2){c.lineWidth=1.6;c.beginPath();c.moveTo(x,y);c.lineTo(x+rnd(-14,14),y+rnd(-14,14));c.stroke()}}});
@@ -911,20 +922,28 @@ function scream(q){const v=.25+.75*nearby(q.p);q.slam=2.2;q.wind=1.15;tone(180,7
 function roar(q){const v=.3+.7*nearby(q.p);tone(760,420,1.5,.6*v,'sawtooth');tone(570,300,1.5,.5*v,'square');tone(95,45,1.3,.6*v,'sine');hiss(1.1,2600,.5*v);if(!calm&&P.p.y<50)shake=Math.max(shake,.6*clamp(1.5-gap(q.p,P.p)/ROAR,0,1));
  for(let i=0;i<4;i++)setTimeout(()=>waves.push({p:q.p.clone().setY(i%2?.4:q.s*2.8),t:0}),i*130);
  if(P.p.y<50&&gap(q.p,P.p)<ROAR)knock(P.p.x-q.p.x,P.p.z-q.p.z);
- for(const u of sharks)if(u.kind[0]!=='z'&&!isBoss(u)&&u.hp>0&&u.p.y<50&&gap(q.p,u.p)<ROAR){u.fell=FELL;u.net=Math.max(u.net,FELL);u.leap=null;u.rush=u.burst=u.charge=0;u.v.set(0,0,0);if(u.kind==='npc')u.floor=FLOOR;rings.filter(r=>r.owner===u).forEach(r=>{r.t=0;r.off=1})}}
+ for(const u of sharks)if(u.kind[0]!=='z'&&!isBoss(u)&&u.hp>0&&u.p.y<50&&gap(q.p,u.p)<ROAR)floored(u,FELL)}
 // how far down a fallen enemy is: drops at once, lies, gets up slowly
-const down01=q=>q.fell>0?clamp((FELL-q.fell)/.25,0,1)*clamp(q.fell/.6,0,1):0;
+const down01=q=>{if(!(q.fell>0))return 0;const a=q.fellT-q.fell,k=clamp(a/.34,0,1),u=clamp(q.fell/.75,0,1);return a<.34?k*k:u<1?u*u*(3-2*u):1-Math.sin(clamp((a-.34)/.26,0,1)*Math.PI)*.09};
+// everything about the fall except the tilt: thud on landing, arms and legs thrown up, a knee under the body when it rises
+function fallPose(q,g){const e=down01(q),a=q.fellT-q.fell,fly=a<.34?Math.sin(a/.34*Math.PI):0,up=q.fell<.75?Math.sin((1-q.fell/.75)*Math.PI):0,s=q.fside||-1;g.rotation.x=s*1.45*e;
+ if(g.arms&&q.kind!=='npc'){g.arms.rotation.x=-1.5*fly-(s<0?.75*e:-.4*e)+.5*up;if(g.arm2)g.arm2.rotation.x=g.arms.rotation.x;g.legs[0].rotation.x=s*.7*fly-1.1*up;g.legs[1].rotation.x=s*.35*fly-.35*up-.15*e}
+ if(!q.to)q.p.y=q.fy+.17*q.s*e}
+const thump=q=>{if(!q.thump&&q.fellT-q.fell>.32){q.thump=1;puff(V(q.p.x,q.p.y+.1,q.p.z),['#8b7f72','#6d6661'],9,2.6,.17);tone(88,38,.18,.26*nearby(q.p),'sine')}};
 const waves=[],waveG=new T.TorusGeometry(1,.035,5,40);
 // hit spheres in model space: head, middle, tail, three shoes
 const HITS=[[0,0,1.5,1.05],[0,0,0,1.15],[0,0,-1.6,.8],[-.5,-1.7,.65,.42],[.5,-1.7,.65,.42],[0,-1.7,-.75,.42]],HZ=[[0,1.72,.05,.3],[0,1.12,0,.42],[0,.5,0,.36]],HP=[[0,2.08,.1,.42],[0,1.5,0,.5],[0,.95,0,.46],[0,.35,.05,.36]],HT=[[0,2.25,0,.5],[0,1.8,0,.55],[0,1.3,0,.55],[0,.8,0,.55]],HS=[[0,2.86,.1,.34],[0,2.45,0,.2],[0,2.02,0,.3],[0,1.6,0,.24],[0,1.1,0,.24],[0,.45,0,.26]],tmp=V();
 function aimAt(a,d,max,fat=0,skip){let best=max,who=null,part=-1;for(const s of sharks){if(skip&&skip.has(s))continue;s.g.updateMatrixWorld();for(let i=0;i<s.hits.length;i++){const[x,y,z,r]=s.hits[i];tmp.set(x,y,z).applyMatrix4(s.g.matrixWorld).sub(a);const t=tmp.dot(d),q=tmp.lengthSq()-t*t,R=r*s.s*1.08+fat;if(t>0&&q<R*R){const k=t-Math.sqrt(R*R-q);if(k<best){best=k;who=s;part=i}}}}return{t:best,who,part}}
 // part: 0 head, last one legs. A head shot drops any ordinary zombie, a leg shot leaves it limping
+// a punch puts an enemy on its back: it lies there, gets up and only then hits back. Bosses stay up, and whoever just rose cannot be floored again at once
+const PUNCHED=-2,LIE=1.9;
+function floored(u,t,dir){if(u.fell>0||u.hp<=0||isBoss(u))return;u.fell=u.fellT=t;u.net=Math.max(u.net,t);u.steady=time+t+1.6;u.leap=null;u.rush=u.burst=u.charge=u.slam=u.shots=0;u.v.set(0,0,0);u.cool=.3;u.thump=0;u.fy=u.p.y;u.fside=dir&&u.kind!=='npc'&&dir.x*Math.sin(u.face)+dir.z*Math.cos(u.face)>.2?1:-1;if(!u.low)u.kb.set(0,0,0);if(u.kind==='npc'){u.floor=FLOOR;u.kb.set(0,0,0)}rings.filter(r=>r.owner===u).forEach(r=>{r.t=0;r.off=1})}
 function hurt(s,d,dir,k,quiet,part=-1){if(s.hp<=0)return;s.hit=.09;const head=part===0&&s.low,leg=s.zed&&part===s.hits.length-1;if(!quiet){hitT=head?.22:.1;tone(head?1500:900,head?700:500,head?.09:.05,.05)}
- if(!hosting()){if(net.hits.length<60)net.hits.push([s.id,Math.round(d),r2(dir.x),r2(dir.y),r2(dir.z),k,part]);return}
+ if(!hosting()){if(net.hits.length<60)net.hits.push([s.id,Math.round(d),r2(dir.x),r2(dir.y),r2(dir.z),k,part]);if(part===PUNCHED&&!(s.steady>time)&&s.hp>d)floored(s,LIE,dir);return}
  if(head&&d<400)d=s.zed&&!s.giant&&s.kind!=='pt'?9999:d*1.8;if(leg&&!s.giant)s.lame=1;s.guard=false;s.alert=5;if(s.gate)for(const u of sharks)if(u.gate&&gap(u.p,s.p)<12){u.guard=false;u.mad=9}
- s.hp-=d;s.kb.addScaledVector(dir,isBoss(s)?0:k);if(s.hp<=0){const q=Math.random(),z=s.zed?.4:1,it=isBoss(s)?'':s.kind==='npc'?q<.65?'ammo':'hp':q<.4*z?'ammo':q<.6*z?'hp':'';tell(['x',s.id,it]);kill(s,it)}}
+ s.hp-=d;s.kb.addScaledVector(dir,isBoss(s)?0:k);if(part===PUNCHED&&s.hp>0&&!(s.steady>time))floored(s,LIE,dir);if(s.hp<=0){const q=Math.random(),z=s.zed?.4:1,it=isBoss(s)?'':s.kind==='npc'?q<.65?'ammo':'hp':q<.4*z?'ammo':q<.6*z?'hp':'';tell(['x',s.id,it]);kill(s,it)}}
 function kill(s,it){if(!sharks.includes(s))return;s.hp=0;gainXp({sky:3,normal:2,fast:2,tank:4,z3:3,z4:3,z5:25,pt:9,npc:4,boss:40,tung:30,pata:60}[s.kind]||1);
- sharks.splice(sharks.indexOf(s),1);kills++;s.t=isBoss(s)?3:s.zed?.7:1;s.fall=1;s.back=Math.random()<.6?-1:1;s.twist=rnd(-1,1);s.drop=0;if(s.kind==='npc'||s.zed&&!isBoss(s))s.t=2.6;falling.push(s);unnet(s);splat(s,s.p.clone().setY(s.low?s.s:s.p.y),true);hiss(.4,900,.35);tone(600,70,.7,.13,'sawtooth');
+ sharks.splice(sharks.indexOf(s),1);kills++;s.t=isBoss(s)?3:s.zed?.7:1;s.fall=1;s.back=Math.random()<.6?-1:1;s.twist=rnd(-1,1);s.drop=0;if(s.kind==='npc'||s.zed&&!isBoss(s)){s.t=2.6;if(s.low&&s.kind!=='npc'&&down01(s)>.6){s.drop=.56;s.back=s.fside;s.twist=0;s.thud=1;s.t=2}}falling.push(s);unnet(s);splat(s,s.p.clone().setY(s.low?s.s:s.p.y),true);hiss(.4,900,.35);tone(600,70,.7,.13,'sawtooth');
  if(isBoss(s)){if(boss===s)boss=sharks.find(isBoss)||null;if(s.kind!=='z5'&&!sharks.some(isBoss)&&(!hosting()||!todo.some(k=>BOSS[k]))){if(hosting())sharks.slice().forEach(q=>q.kind!=='npc'&&hurt(q,9999,V(0,1,0),0,true));todo=[];bullets=[]}}
  else if(it)item(it,s.p.x,s.p.z,s.p.y>50?SKY:s.low&&s.p.y>3.9&&houseAt(s.p)?UPPER:0)}
 // the stomp is almost a one hit kill: it leaves 10 of life, and finishes whoever has no more than that
@@ -1295,7 +1314,7 @@ function banditPose(q,dt){const on=q.burst>0,mv=Math.hypot(q.v.x,q.v.z)>.4,dx=q.
  if(on&&state==='play'&&time>ambT&&!P.down&&gap(q.p,P.p)<20&&P.p.y<50){ambT=time+40;say('Emboscada!','Tem bandido armado no prédio')}}
 // zombies and Tung Tung walk on the ground
 function walk(q,dt,hidden,U){
- q.hit=Math.max(0,q.hit-dt);q.run-=dt;if(q.net>0){if((q.net-=dt)<=0)unnet(q);q.v.set(0,0,0);return}
+ q.hit=Math.max(0,q.hit-dt);q.run-=dt;if(q.net>0){if(q.fell>0){slide(q.p,q.kb.x*dt,q.kb.z*dt,girth(q),q.p.y);q.kb.multiplyScalar(Math.exp(-6*dt))}if((q.net-=dt)<=0)unnet(q);q.v.set(0,0,0);return}
  if(q.cold>0)q.cold-=dt;
  const big=q.giant,tung=q.kind==='tung',pata=q.kind==='pata',arm=q.kind==='z3'||q.kind==='z4',dx=U.p.x-q.p.x,dz=U.p.z-q.p.z,d=Math.hypot(dx,dz)||1,lost=hidden&&d>9&&!big,level=Math.abs(U.p.y-q.p.y)<1.3,clear=sees(V(q.p.x,q.p.y+.5,q.p.z),V(U.p.x,U.p.y+.5,U.p.z)),near=big?d<2.5||sees(V(q.p.x,.5,q.p.z),V(U.p.x,.5,U.p.z),true):level&&(d<2.5||clear),home=sieging(q,U,hidden,dt),steps=big?null:home?null:lost?(q.p.y>.9?climb(q,{p:V(0,0,0)}):null):climb(q,U);
  const way=big?route(q.p,around):null,shut=!!way?.far,thru=home?null:through(q,U,dt),goal=home?(gap(q.p,q.gate)>6?route2(q):beat(q)):thru?thru.clone():steps?steps.clone():lost?roam(q):near?U.p.clone():big&&!shut?way:route(q.p);if(big&&near&&!pata&&U.v)goal.addScaledVector(U.v,Math.min(.8,d/12));goal.sub(q.p).setY(0);
@@ -1322,7 +1341,7 @@ function walk(q,dt,hidden,U){
 }
 const eye0=1.76,scoped=()=>!!GUNS[P.gun].scope&&P.ads>.55&&state==='play'&&!P.car&&!P.down,zoomK=()=>scoped()?cam.fov/62:1;
 function firstPerson(){const on=(P.fp||scoped())&&state==='play'&&!P.down&&!P.car,{upper,arms,heroLegs}=me;me.hero.visible=!(P.car&&!P.car.k.seat&&state==='play');if(on!==me.fp){me.fp=on;upper.children.forEach(c=>c.visible=!on||c===arms);heroLegs.forEach(l=>l.visible=!on);if(!on)wear(me,P.gear)}else if(on)upper.children.forEach(c=>{if(c!==arms)c.visible=false});
- arms.visible=!scoped();if(on){const p=-pitch,k=P.ads,ox=k*.26+(1-k)*.03,oy=-.27+k*(P.gun===7||P.gun===11?.02:.135),oz=.06-k*.08+(P.punch>0?Math.sin((1-P.punch/.32)*Math.PI)*.35:0);arms.position.set(ox,eye0-upper.position.y+oy*Math.cos(p)-oz*Math.sin(p),.06+oy*Math.sin(p)+oz*Math.cos(p));arms.rotation.x=p+(P.vault?climbAt(P.vault.t)[5]*.45:0)+(P.rel?.45:GUNS[P.gun].fist&&!(P.punch>0)?.25:0)+(P.swing&&(P.gun===2||P.gun===8||P.gun===14)?-Math.sin(P.swing/.3*Math.PI)*.5:0)}}
+ arms.visible=!scoped();if(on){const p=-pitch,k=P.ads,ox=k*.26+(1-k)*.03,oy=-.27+k*(P.gun===7||P.gun===11?.02:.135),oz=.06-k*.08+(P.punch>0?Math.sin((1-P.punch/PUNCH)*Math.PI)*.08:0);arms.position.set(ox,eye0-upper.position.y+oy*Math.cos(p)-oz*Math.sin(p),.06+oy*Math.sin(p)+oz*Math.cos(p));arms.rotation.x=p+(P.vault?climbAt(P.vault.t)[5]*.45:0)+(P.rel?.45:0)+(P.swing&&(P.gun===2||P.gun===8||P.gun===14)?-Math.sin(P.swing/.3*Math.PI)*.5:0)}}
 let bikeFov=0;
 function placeCam(dt=0){
  const aim=P.aim&&!P.car&&!GUNS[P.gun].melee&&!P.rel;P.ads+=((aim?1:0)-P.ads)*(1-Math.exp(-14*dt));const fov=((innerWidth<innerHeight?76:62)+(P.fp&&!P.car?8:0)+(P.car&&P.car.k===RIDES.moto?bikeFov=bikeFov+(Math.abs(P.car.v)*.36-bikeFov)*(1-Math.exp(-4*dt)):bikeFov=0))*(1-(GUNS[P.gun].scope?.78:.36)*P.ads);if(Math.abs(fov-cam.fov)>.05){cam.fov=fov;cam.updateProjectionMatrix()}
@@ -1339,14 +1358,14 @@ function topple(q,dt){const g=q.g,first=q.drop===0;q.drop+=dt*(first?1:1);const 
  g.arms.rotation.x=-1.9*Math.sin(Math.min(1,k*1.2)*Math.PI*.6)*(q.back<0?1:-.6);g.legs[0].rotation.x=-q.back*.9*Math.sin(k*Math.PI)+.12*e;g.legs[1].rotation.x=q.back*.5*Math.sin(k*Math.PI)-.2*e;g.m.emissive.set('#000');
  if(q.drop>=.55&&!q.thud){q.thud=1;puff(q.p.clone().setY(f+.1),['#8b7f72','#6d6661'],8,2.4,.16);tone(85,38,.16,.22*nearby(q.p),'sine')}}
 function animate(dt){
- time+=dt;for(const q of sharks.slice()){if(q.fell>0)q.fell-=dt;if(q.wind>0&&(q.wind-=dt)<=0&&q.hp>0)roar(q)}
+ time+=dt;for(const q of sharks.slice()){if(q.fell>0){thump(q);if((q.fell-=dt)<=0&&q.low&&!q.to&&q.kind!=='npc')q.p.y=q.fy}if(q.wind>0&&(q.wind-=dt)<=0&&q.hp>0)roar(q)}
  for(const q of sharks)if(q.kind==='npc')banditPose(q,dt);else if(q.low){const g=q.g,t=q.kind==='tung',mv=q.v.length()>.4,a=atGate(q)?Math.PI:mv&&!(q.charge>0)?Math.atan2(q.v.x,q.v.z):Math.atan2(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z),w=Math.atan2(Math.sin(a-q.face),Math.cos(a-q.face));q.face+=w*(1-Math.exp(-6*dt));g.rotation.y=q.face;hop(g,q.kind==='z5'?g.position.distanceTo(cam.position)>(small?16:38):!q.giant&&g.position.distanceTo(cam.position)>(small?5:14));const pa=q.kind[0]==='p';
-   const sw=mv?Math.sin(q.walk*(t?1.6:q.kind==='z6'?2:3.2)+q.ph)*(q.kind==='z6'?1.5:1):0;g.legs[0].rotation.x=sw*.7;g.legs[1].rotation.x=-sw*.7;g.rotation.z=sw*(t?.05:q.giant?.04:.09);if(q.lame){const k=Math.max(0,Math.sin(q.walk*3.2+q.ph));g.legs[1].rotation.x=.55-k*.25;g.legs[1].rotation.z=.22;g.legs[0].rotation.x*=.75;g.rotation.z=-.14-k*.3;g.rotation.x=.08+k*.22}else if(q.slam>0&&q.kind==='z5')g.rotation.x=-.16-Math.sin(q.slam*40)*.02;else g.rotation.x=q.kind==='z6'&&mv?.3:0;if(q.net>0)g.rotation.z=q.fell>0?0:Math.sin(time*22+q.ph)*.05;if(q.fell>0)g.rotation.x=-1.42*down01(q);g.m.emissive.set(q.hit>0?(t?'#241614':'#7a5a50'):q.kind==='z6'?'#4a0d06':'#000');
-   if(t){const k=q.charge>0?-2.6:q.slam>0?.55:-.45+sw*.15;g.bat.rotation.x+=(k-g.bat.rotation.x)*(1-Math.exp(-(q.slam>0?40:7)*dt));g.arms.rotation.x=-sw*.5}else if(pa){if(q.kind==='pt'&&(q.charge>0||q.slam>0)){g.legs[1].rotation.x=q.charge>0?-1.5*Math.min(1,(1.05-q.charge)*3):.1;g.rotation.x=q.charge>0?-.14:.12}g.arms.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3+sw*.6;g.arm2.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3-sw*.6;if(g.guns)g.guns.forEach((n,i)=>{n.rotation.x=Math.atan2(q.p.y+n.position.y*q.s-q.tg.p.y-1.1,Math.max(4,Math.hypot(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z)));n.rotation.z=q.burst>0?time*26+i:n.rotation.z})}else if(q.kind==='z5')sirenPose(q,dt,mv);else{const armed=q.kind==='z3'||q.kind==='z4';g.arms.rotation.x=armed?(q.slam>0?.75-q.slam*1.2:-.75+sw*.08):q.slam>0?-.9:Math.sin(time*3+q.ph)*.16-.05}}
+   const sw=mv?Math.sin(q.walk*(t?1.6:q.kind==='z6'?2:3.2)+q.ph)*(q.kind==='z6'?1.5:1):0;g.legs[0].rotation.x=sw*.7;g.legs[1].rotation.x=-sw*.7;g.rotation.z=sw*(t?.05:q.giant?.04:.09);if(q.lame){const k=Math.max(0,Math.sin(q.walk*3.2+q.ph));g.legs[1].rotation.x=.55-k*.25;g.legs[1].rotation.z=.22;g.legs[0].rotation.x*=.75;g.rotation.z=-.14-k*.3;g.rotation.x=.08+k*.22}else if(q.slam>0&&q.kind==='z5')g.rotation.x=-.16-Math.sin(q.slam*40)*.02;else g.rotation.x=q.kind==='z6'&&mv?.3:0;if(q.net>0)g.rotation.z=q.fell>0?0:Math.sin(time*22+q.ph)*.05;if(q.fell>0){g.rotation.z=0}g.m.emissive.set(q.hit>0?(t?'#241614':'#7a5a50'):q.kind==='z6'?'#4a0d06':'#000');
+   if(t){const k=q.charge>0?-2.6:q.slam>0?.55:-.45+sw*.15;g.bat.rotation.x+=(k-g.bat.rotation.x)*(1-Math.exp(-(q.slam>0?40:7)*dt));g.arms.rotation.x=-sw*.5}else if(pa){if(q.kind==='pt'&&(q.charge>0||q.slam>0)){g.legs[1].rotation.x=q.charge>0?-1.5*Math.min(1,(1.05-q.charge)*3):.1;g.rotation.x=q.charge>0?-.14:.12}g.arms.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3+sw*.6;g.arm2.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3-sw*.6;if(g.guns)g.guns.forEach((n,i)=>{n.rotation.x=Math.atan2(q.p.y+n.position.y*q.s-q.tg.p.y-1.1,Math.max(4,Math.hypot(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z)));n.rotation.z=q.burst>0?time*26+i:n.rotation.z})}else if(q.kind==='z5')sirenPose(q,dt,mv);else{const armed=q.kind==='z3'||q.kind==='z4';g.arms.rotation.x=armed?(q.slam>0?.75-q.slam*1.2:-.75+sw*.08):q.slam>0?-1.9+1.9*(1-q.slam/.3)**2:Math.sin(time*3+q.ph)*.16-.05}if(q.fell>0)fallPose(q,g)}
  for(const q of sharks){if(q.low)continue;const g=q.g,dx=q.tg.p.x-q.p.x,dz=q.tg.p.z-q.p.z,big=q.kind==='boss';let w=Math.atan2(dx,dz)-q.face;w=Math.atan2(Math.sin(w),Math.cos(w));q.face+=w*(1-Math.exp(-(big?1.8:6)*dt));
   // on the ground they run on three legs; in the air all three swing forward for the kick
   const G=2.1*q.s,air=q.p.y>G+.5,mv=Math.hypot(q.v.x,q.v.z)>.5,f=big?.55:1.9/q.s;q.kp=(q.kp||0)+((air?1:0)-(q.kp||0))*(1-Math.exp(-9*dt));
-  g.rotation.set(-.6*q.kp+(mv?Math.sin(q.walk*f*2+q.ph)*.035:0),q.face,q.fell>0?1.35*down01(q):q.net>0?Math.sin(time*22+q.ph)*.06:mv?Math.sin(q.walk*f+q.ph)*.05:Math.sin(time*2+q.ph)*.02,'YXZ');
+  g.rotation.set(-.6*q.kp+(mv?Math.sin(q.walk*f*2+q.ph)*.035:0),q.face,q.fell>0?(q.ph>4.5?1:-1)*1.35*down01(q):q.net>0?Math.sin(time*22+q.ph)*.06:mv?Math.sin(q.walk*f+q.ph)*.05:Math.sin(time*2+q.ph)*.02,'YXZ');
   if(g.wings){const y=dt>0?clamp((q.p.y-(q.ly??q.p.y))/dt,-14,14):0;q.ly=q.p.y;q.vy=(q.vy||0)+(y-(q.vy||0))*(1-Math.exp(-8*dt));g.rotation.x=clamp(-q.vy*.07,-.5,.75);const f=q.vy<-2?-.75:Math.sin(time*(q.vy>1?15:9)+q.ph)*.6+.12;g.wings.forEach((w,i)=>w.rotation.z=(i?1:-1)*f);q.kp=-.55}
   hop(g,!big&&g.position.distanceTo(cam.position)>(small?7:20));g.legs.forEach((n,i)=>{const run=mv?Math.sin(q.walk*f+i*2.1+q.ph)*.75:0;n.rotation.x=run*(1-q.kp)-1.4*q.kp;n.position.z=[.55,.55,-.85+q.kp*1.1][i]});
   const on=q.charge>0?.2+(1-q.charge)*.35+Math.sin(time*50)*.06:.001;g.glow.scale.setScalar(Math.max(.001,on));
@@ -1416,7 +1435,7 @@ function tagFor(m){const c=document.createElement('canvas');c.width=256;c.height
 function addMate({id,name,away}){dropMate(id);const m={id,name:clamp(num(name)|0,0,NAMES.length-1),away:!!away,seen:false,p:V(0,0,12),to:V(0,0,12),v:V(),yaw:0,pitch:0,ty:0,tx:0,gun:0,hp:100,gear:{},gb:-1,step:0,air:false,swing:0,flash:0,rel:0,cool:0,sk:null,h:makeHero(SKINS[id-1])};m.tag=tagFor(m);m.h.hero.visible=m.tag.visible=false;mates.set(id,m)}
 const freeCars=id=>cars.forEach(q=>{if(q.by===id)q.by=0});
 function dropMate(id){const m=mates.get(id);if(!m)return;drop(m.h.hero);scene.remove(m.tag);m.tag.material.map.dispose();m.tag.material.dispose();mates.delete(id);freeCars(id);sharks.forEach(q=>{if(q.tg===m)q.tg=P})}
-function mateState(m,a){m.to.copy(vec(a));if(!m.seen||m.to.distanceTo(m.p)>8)m.p.copy(m.to);m.seen=true;m.ty=num(a[3]);m.tx=num(a[4]);m.gun=clamp(num(a[5])|0,0,GUNS.length-1);m.hp=num(a[6]);const f=num(a[7])|0;m.fire=!!(f&1);m.down=!!(f&2);m.air=!!(f&4);m.hid=!!(f&8);m.rel=f&16?1:0;m.fill=f&64?1:0;if(f&128&&!m.onVault)m.vault={t:0};m.onVault=!!(f&128);if(f&256&&!m.onFloor)m.floor=FLOOR;m.onFloor=!!(f&256);m.pass=!!(f&512);if(f&32&&!(m.punch>0))m.punch=.32;const gb=num(a[8])|0;if(gb!==m.gb){m.gb=gb;m.gear={};GEARS.forEach((k,i)=>{if(gb>>i&1)m.gear[k]=1});wear(m.h,m.gear)}}
+function mateState(m,a){m.to.copy(vec(a));if(!m.seen||m.to.distanceTo(m.p)>8)m.p.copy(m.to);m.seen=true;m.ty=num(a[3]);m.tx=num(a[4]);m.gun=clamp(num(a[5])|0,0,GUNS.length-1);m.hp=num(a[6]);const f=num(a[7])|0;m.fire=!!(f&1);m.down=!!(f&2);m.air=!!(f&4);m.hid=!!(f&8);m.rel=f&16?1:0;m.fill=f&64?1:0;if(f&128&&!m.onVault)m.vault={t:0};m.onVault=!!(f&128);if(f&256&&!m.onFloor)m.floor=FLOOR;m.onFloor=!!(f&256);m.pass=!!(f&512);if(f&32&&!m.onPunch){m.punch=PUNCH;m.fist=-(m.fist||-1)}m.onPunch=!!(f&32);const gb=num(a[8])|0;if(gb!==m.gb){m.gb=gb;m.gear={};GEARS.forEach((k,i)=>{if(gb>>i&1)m.gear[k]=1});wear(m.h,m.gear)}}
 function mateAnim(m,dt){
  const on=m.seen&&!m.away&&state!=='menu';m.h.hero.visible=on;m.tag.visible=on;if(!on)return;
  const k=1-Math.exp(-12*dt),old=m.p.clone();m.p.lerp(m.to,k);const dy=Math.atan2(Math.sin(m.ty-m.yaw),Math.cos(m.ty-m.yaw));m.yaw+=dy*k;m.pitch+=(m.tx-m.pitch)*k;
@@ -1428,7 +1447,7 @@ function mateAnim(m,dt){
 
 // guests: move enemies towards the latest snapshot
 function follow(dt){const k=1-Math.exp(-11*dt);for(const q of sharks){if(!q.to)continue;const old=q.p.clone();q.p.lerp(q.to,k);if(dt>0)q.v.lerp(q.p.clone().sub(old).divideScalar(dt),.25);if(q.low)q.walk+=Math.hypot(q.v.x,q.v.z)*dt;for(const n of['hit','charge','slam','run'])q[n]=Math.max(0,(q[n]||0)-dt);if(!q.low)q.walk+=Math.hypot(q.v.x,q.v.z)*dt;if(q.net>0&&(q.net-=dt)<=0)unnet(q)}}
-function snapshot(){return{t:'s',w:wave,n:todo.length,r:rest>0?1:0,k:kills,v:net.world.splice(0),u:r2(den.hp),e:state==='play'?sharks.map(q=>[q.id,KINDS.indexOf(q.kind),...arr(q.p),Math.ceil(q.hp),Math.round(q.max),q.tg===P?net.id:q.tg.id,q.lame|(q.burst>0?2:0)|(q.rush>0?4:0)]):[]}}
+function snapshot(){return{t:'s',w:wave,n:todo.length,r:rest>0?1:0,k:kills,v:net.world.splice(0),u:r2(den.hp),e:state==='play'?sharks.map(q=>[q.id,KINDS.indexOf(q.kind),...arr(q.p),Math.ceil(q.hp),Math.round(q.max),q.tg===P?net.id:q.tg.id,q.lame|(q.burst>0?2:0)|(q.rush>0?4:0)|(q.fell>.9?8:0)|(q.slam>0&&q.kind!=='z5'?16:0)]):[]}}
 function world(m){
  if(state!=='play'&&!m.v?.some(e=>e[0]==='t'))return;
  if(Number.isFinite(m.u))den.hp=clamp(m.u,0,100);
@@ -1436,7 +1455,7 @@ function world(m){
  for(const e of ev)if(e[0]==='t'){const n=clamp(num(e[1])|0,1,WAVES),again=state==='play';if(again&&n===1){kills=0;fresh()}begin(n,kinds(e[2]));enter();if(again)say('Todo mundo caiu','O jogo volta para a onda 1')}else if(e[0]==='w'){wave=clamp(num(e[1])|0,1,WAVES);startWave(kinds(e[2]))}
  const live=new Set();
  for(const a of list){const id=num(a[0]),kind=KINDS[a[1]];if(!kind)continue;live.add(id);let q=by(id);if(!q){q=shark(kind,num(a[2]),num(a[4]),num(a[3]));q.id=id;if(BOSS[kind])crown(q);if(q.zed)puff(V(q.p.x,.3,q.p.z),['#6d6661','#7dff5a'],12,4)}
-  q.to=vec(a,2);if(q.to.distanceTo(q.p)>10)q.p.copy(q.to);q.hp=Math.max(1,num(a[5]));q.max=num(a[6])||q.max;q.lame=a[8]&1;q.rush=a[8]&4?1:0;q.burst=a[8]&2;q.tg=a[7]===net.id?P:mates.get(a[7])||P}
+  q.to=vec(a,2);if(q.to.distanceTo(q.p)>10)q.p.copy(q.to);q.hp=Math.max(1,num(a[5]));q.max=num(a[6])||q.max;q.lame=a[8]&1;q.rush=a[8]&4?1:0;q.burst=a[8]&2;if(a[8]&8&&!q.on8)floored(q,LIE);q.on8=a[8]&8;if(a[8]&16&&!q.on16)q.slam=.3;q.on16=a[8]&16;q.tg=a[7]===net.id?P:mates.get(a[7])||P}
  for(const e of ev)switch(e[0]){
   case'b':if(!document.hidden&&bullets.length<500){const p=vec(e,1),n=sharks.find(q=>q.kind==='npc'&&gap(q.p,p)<1.5&&Math.abs(q.p.y+1.2-p.y)<1);bullets.push({p,v:vec(e,4),t:5});if(n){n.flash=.05;pop(n)}}break;
   case'r':{const q=by(e[5]);if(q&&!document.hidden){q.charge=num(e[4]);ring(num(e[1]),num(e[2]),num(e[3]),num(e[4]),q,num(e[6]),!!e[7]);if(num(e[6])>500)[0,.22,.44].forEach(t=>setTimeout(()=>tone(150,60,.22,.35,'sine'),t*1000))}break}
@@ -1474,7 +1493,7 @@ function netTick(dt){
  // a phone can lose the network without being told: no answer to pings means the link is dead
  if((net.ping-=dt)<=0){net.ping=3;if(net.ws?.readyState===1)net.ws.send('ping')}
  if(net.ws&&now-net.last>10000){const w=net.ws;w.onclose({code:0});w.close()}
- if((net.tp-=dt)<=0){net.tp=.08;if(P.car)say2(carMsg('C',P.car));const f=(P.shot>0?1:0)|(P.down?2:0)|(P.air?4:0)|(P.gear['máscara']&&P.loud<=0?8:0)|(P.rel?16:0)|(P.punch>0?32:0)|(P.fill?64:0)|(P.vault?128:0)|(P.floor>0?256:0)|(P.pass?512:0);
+ if((net.tp-=dt)<=0){net.tp=.08;if(P.car)say2(carMsg('C',P.car));const f=(P.shot>0?1:0)|(P.down?2:0)|(P.air?4:0)|(P.gear['máscara']&&P.loud<=0?8:0)|(P.rel?16:0)|(P.punch>.14?32:0)|(P.fill?64:0)|(P.vault?128:0)|(P.floor>0?256:0)|(P.pass?512:0);
   if(state==='play'||net.out.length)send({t:'p',a:state!=='play'?0:[...arr(P.p),r2(yaw),r2(pitch),P.gun,Math.ceil(P.hp),f,GEARS.reduce((n,k,i)=>n|(P.gear[k]?1<<i:0),0)],v:net.out.splice(0),h:net.hits.splice(0)})}
  if(hosting()){net.heard=now;if((net.ts-=dt)<=0){net.ts=.1;if(state==='play'||net.world.length)send(snapshot())}}
  else if(state==='play'&&now-net.heard>4000){net.heard=now-2500;send({t:'silent'})}

@@ -123,6 +123,25 @@ def arms():
     return out
 
 
+def fists(k):
+    """One bare arm for boxing. Both pieces point down from their joint: sleeve to the elbow, then forearm and closed fist."""
+    up = tube('T1', [(0, .03, 0), (0, -.08, 0), (0, -.2, 0), (0, -.31, 0)], [.1, .1, .088, .08], 14, 20)
+    y = up.V[:, 1]
+    f = np.sin(y * 85 + 3 * np.sin(up.V[:, 0] * 30))
+    up.V += up.normals() * (.004 * f)[:, None]
+    up.mix('T2', smooth(.2, 1, -f) * .5)
+    fore = tube('T1', [(0, .03, 0), (0, -.06, 0), (0, -.13, 0), (0, -.165, 0)], [.078, .08, .076, .072], 14, 14)
+    fore.mix('T2', smooth(-.12, -.135, fore.V[:, 1]))
+    skin = [tube(SKIN, [(0, -.12, 0), (0, -.2, .004), (0, -.27, 0)], [.062, .056, .044], 12, 10), ell(SKIN, (0, -.33, 0), (.056, .062, .05))]
+    for i in range(4):  # knuckles forward (down), fingers curled into the palm
+        x = (i - 1.5) * .028
+        skin += [tube(SKIN, [(x, -.33, .035), (x, -.385, .03), (x, -.392, -.008), (x, -.35, -.045), (x * .95, -.325, -.03)], [.0175, .0185, .018, .016, .013], 7, 12)]
+    skin.append(tube(SKIN, [(-k * .05, -.29, -.01), (-k * .062, -.335, -.045), (-k * .02, -.355, -.066)], [.019, .018, .014], 7, 8))
+    h = blend(skin, .0065, 1500, SKIN, 1)
+    h.mix('#c4836a', smooth(-.375, -.4, h.V[:, 1]) * .55)
+    return [up], [fore, h]
+
+
 def leg():
     t = tube('#46525c', [(0, .12, 0), (0, -.12, .01), (0, -.42, .035), (0, -.62, .0), (0, -.88, -.05)], [.235, .235, .18, .17, .15], 18, 34)
     x, y, z = t.V.T
@@ -234,6 +253,9 @@ def build():
     model('herobody', [b, h], .6, .18)
     model('herocap', fit(cap(), .56, .004), .5, .1, others=h)
     model('heroarms', arms(), .5, .2)
+    for k, n in ((1, 'L'), (-1, 'R')):
+        for part, end in zip(fists(k), ('up', 'low')):
+            model(f'fist{end}{n}', part, .5, .1)
     model('heroleg', leg(), .55, .25)
     model('helmet', fit(helmet(), .56, -.005), .5, .1, others=h)
     model('vest', vest(), .6, .16, others=b)
