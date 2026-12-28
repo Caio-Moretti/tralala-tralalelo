@@ -131,17 +131,20 @@ def bazooka():
     return p + [q.tf((0, .19, .98)) for q in flat_list(r)]
 
 
-def netgun():
-    """Net launcher: gas bottle, square mouth with the folded net and four weights."""
-    Y, B = '#d8952b', '#2a3034'
-    p = [plate(B, [(-.13, -.04), (-.13, .08), (-.08, .12), (.36, .12), (.4, .08), (.4, -.04), (.1, -.065)], .1, .02), plate(Y, [(-.06, .0), (-.06, .07), (.32, .07), (.32, .0)], .112, .012), plate(K, [(-.02, -.05), (-.07, -.21), (-.045, -.235), (.025, -.23), (.055, -.06)], .062, .018), plate(K, [(.05, -.06), (.065, -.115), (.14, -.115), (.16, -.06), (.145, -.06), (.13, -.1), (.08, -.1), (.065, -.06)], .018, .003)]
-    p += [rod('#a9b4b8', (0, -.09, .18), (0, -.09, .5), .055, seg=16), ell('#a9b4b8', (0, -.09, .5), (.055, .055, .04), seg=14, rows=8), torus(Y, (0, -.09, .28), .056, .01, (math.pi / 2, 0, 0), 16, 5), rod(K, (0, .04, .38), (0, .04, .62), .05, seg=16)]
-    horn = grid([[(sx * w, .04 + sy * w, z) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z, w in ((.58, .06), (.72, .12), (.88, .155), (.9, .155), (.9, .135), (.74, .1))], B)
-    p.append(facet(horn))
-    for i in range(-2, 3):
-        p += [rod('#efe6cf', (i * .05, -.08, .85), (i * .05, .16, .85), .008, seg=6), rod('#efe6cf', (-.12, .04 + i * .05, .855), (.12, .04 + i * .05, .855), .008, seg=6)]
-    p += [ell('#8f9a9e', (sx * .125, .04 + sy * .125, .92), (.034,) * 3, seg=12, rows=8) for sx in (-1, 1) for sy in (-1, 1)]
-    p += [plate(B, [(-.12, .06), (-.46, .05), (-.48, -.12), (-.43, -.13), (-.13, -.03)], .06, .016, holes=[[(-.2, .03), (-.4, .025), (-.41, -.06), (-.2, .0)]]), box(K, (0, .15, .1), (.03, .035, .12), bev=.25)]
+def fartgun():
+    """Gas blaster: a fat green gas tank with a gauge, a bent copper pipe and a wide trumpet mouth."""
+    G, S2, C, D = '#79c23c', '#aeb8bc', '#c98a4b', '#2a3034'
+    p = [plate(S2, [(-.16, -.05), (-.16, .07), (-.1, .1), (.3, .1), (.36, .05), (.36, -.03), (.26, -.06)], .1, .02), plate(K, [(-.02, -.05), (-.07, -.21), (-.045, -.235), (.025, -.23), (.055, -.06)], .062, .018), plate(K, [(.05, -.06), (.065, -.115), (.14, -.115), (.16, -.06), (.145, -.06), (.13, -.1), (.08, -.1), (.065, -.06)], .018, .003)]
+    # tank with steel hoops, bubbles and a filler cap
+    p += [ell(G, (0, .2, .08), (.135, .13, .2), seg=24, rows=14)] + [torus(S2, (0, .2, z), r, .012, (math.pi / 2, 0, 0), 26, 6) for z, r in ((-.02, .118), (.18, .118))] + [ell('#c9f08a', (x, y, z), (r,) * 3, seg=10, rows=6) for x, y, z, r in ((.1, .27, .06, .018), (-.105, .25, .1, .022), (.105, .23, .14, .013), (-.08, .29, .03, .014), (.05, .315, .11, .012))]
+    p += [rod(D, (0, .32, .08), (0, .365, .08), .035, seg=14), rod('#e2382c', (0, .365, .08), (0, .385, .08), .026, seg=14)]
+    # gauge, pipe, trumpet
+    p += [rod(S2, (-.05, .03, .2), (-.085, .03, .2), .045, seg=18), rod('#f4efe2', (-.085, .03, .2), (-.089, .03, .2), .037, seg=18), rod('#e2382c', (-.092, .02, .2), (-.092, .055, .215), .005, seg=5)]
+    p += [rod(C, (0, .2, .26), (0, .17, .36), .032, seg=12), rod(C, (0, .17, .36), (0, .06, .42), .032, seg=12), ell(C, (0, .17, .36), (.036,) * 3, seg=10, rows=8)]
+    ring = lambda z, r: [(r * math.cos(a), .03 + r * math.sin(a), z) for a in np.linspace(0, math.tau, 28, endpoint=False)]
+    p.append(grid([ring(z, r) for z, r in ((.32, .05), (.5, .056), (.62, .075), (.72, .115), (.8, .175), (.83, .2), (.845, .2), (.84, .185), (.78, .13), (.68, .07), (.6, .04))], C))
+    p += [torus(S2, (0, .03, .46), .058, .012, (math.pi / 2, 0, 0), 20, 6), torus(S2, (0, .03, .838), .195, .012, (math.pi / 2, 0, 0), 30, 6), ell('#1c2a12', (0, .03, .63), (.06, .06, .02), seg=14, rows=6)]
+    p += [plate(D, [(-.15, .06), (-.46, .05), (-.48, -.12), (-.43, -.13), (-.15, -.03)], .06, .016, holes=[[(-.2, .03), (-.4, .025), (-.41, -.06), (-.2, .0)]])]
     return p
 
 
@@ -277,7 +280,7 @@ def crocgun():
 
 
 def build():
-    for n, f in (('xm8', xm8), ('glock', glock), ('pickaxe', pickaxe), ('ump', ump), ('revolver', revolver), ('grenade', grenade), ('mp40', mp40), ('bomb12', bomb12), ('bazooka', bazooka), ('netgun', netgun), ('rocket', rocket), ('axe', axe), ('hammer', hammer), ('gascan', gascan), ('miniuzi', miniuzi), ('croc', croc), ('crocjaw', crocjaw), ('crocgun', crocgun)):
+    for n, f in (('xm8', xm8), ('glock', glock), ('pickaxe', pickaxe), ('ump', ump), ('revolver', revolver), ('grenade', grenade), ('mp40', mp40), ('bomb12', bomb12), ('bazooka', bazooka), ('fartgun', fartgun), ('rocket', rocket), ('axe', axe), ('hammer', hammer), ('gascan', gascan), ('miniuzi', miniuzi), ('croc', croc), ('crocjaw', crocjaw), ('crocgun', crocgun)):
         model(n, f(), .5, .12)
     model('medkit', medkit(), .5, .25)
     model('ammobox', ammobox(), .5, .25)
