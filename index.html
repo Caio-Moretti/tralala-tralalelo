@@ -138,7 +138,7 @@ body:not(.playing) .hud,body:not(.playing) #touch{visibility:hidden}
 <p id="neterr" role="alert"></p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="models.js?v=7"></script>
+<script src="models.js?v=8"></script>
 <script>
 if(!window.THREE){document.getElementById('sub').textContent='Não consegui carregar o 3D. Confira a internet e recarregue a página.';document.getElementById('go').hidden=true}
 else{
@@ -419,7 +419,7 @@ const SKIN={normal:['#5f86a0','#35505f'],fast:['#c98a58','#7a4c30'],tank:['#6a66
 const glowM=new T.MeshBasicMaterial({color:'#9ff4ff'});
 // near and far versions of one mesh; hop() swaps them by distance to the camera
 const duo=(hi,lo,m)=>{const q=mesh(lo||hi,m);q.hi=hi;q.lo=lo||hi;return q};
-const hop=(g,far)=>{if(g.far===far)return;g.far=far;g.children.forEach(q=>{if(q.hi)q.geometry=far?q.lo:q.hi})};
+const hop=(g,far)=>{if(g.far===far)return;g.far=far;(g.all||g.children).forEach(q=>{if(q.hi)q.geometry=far?q.lo:q.hi})};
 // an armed bandit: the same body as the players, dressed in black, vest and mask
 function banditModel(){const h=makeHero([['#2e3338','#22262a','#6e1c22','#54151a'],['#3a3f34','#2b2f27','#1d2022','#15181a']][Math.random()*2|0]);wear(h,{'máscara':1,colete:1});const g=h.hero;g.h=h;g.legs=h.heroLegs;g.arms=h.arms;g.m=newMat();return g}
 // wings of the flying ones: a bony front edge and five long feathers
@@ -441,7 +441,38 @@ function sharkModel(kind,plain){
 }
 function limb(g,geo,m,x,y,z,lo){const q=duo(geo,lo,m);q.position.set(x,y,z);g.add(q);return q}
 // Siren Head: skin and bone, with two loudspeakers for a head
-function sirenModel(){const g=new T.Group(),m=newMat(14,.5),n='siren';g.add(duo(model(n),model(n+'far'),m));g.arms=limb(g,model(n+'arms'),m,0,2.14,0,model(n+'armsfar'));g.legs=[-.1,.1].map(x=>limb(g,model(n+'leg'),m,x,1.32,0,model(n+'legfar')));g.m=m;scene.add(g);return g}
+const SIREN=`
+float sh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float sn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(sh(i),sh(i+vec3(1,0,0)),f.x),mix(sh(i+vec3(0,1,0)),sh(i+vec3(1,1,0)),f.x),f.y),mix(mix(sh(i+vec3(0,0,1)),sh(i+vec3(1,0,1)),f.x),mix(sh(i+vec3(0,1,1)),sh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float sf(vec3 p){return sn(p)*.5+sn(p*2.1+3.)*.27+sn(p*4.3+7.)*.15+sn(p*8.7+1.)*.08;}
+varying vec3 vOp;float sH=0.,sGl=0.;`;
+// skin and rust are drawn by the shader, in the model's own space: pores, wrinkles, veins and scabs, or flaking paint and pits
+function sirenM(metal){const m=newMat(26,.35);m.onBeforeCompile=q=>{q.vertexShader='varying vec3 vOp;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOp=position;');
+ q.fragmentShader=SIREN+'\n'+q.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+ {vec3 p=vOp,b=diffuseColor.rgb;float mt=${metal?'smoothstep(.27,.31,vOp.y+.02*sn(vOp*60.))':'0.'},near=smoothstep(34.,7.,length(vViewPosition));
+ float a=sf(p*13.),g=sf(p*75.),w=1.-abs(2.*sn(vec3(p.x*16.,p.y*62.+9.*sn(p*14.),p.z*16.))-1.),v=pow(1.-abs(2.*sn(p*19.+2.*sf(p*9.))-1.),14.);
+ vec3 s=b*mix(.95,1.95,a);s=mix(s,vec3(.56,.5,.42)*(.6+a),.3);s=mix(s,vec3(.17,.1,.12),v*.5);s*=1.-.2*smoothstep(.7,.97,w)*smoothstep(.4,.6,sn(p*8.))*near;s*=.8+.4*g;s=mix(s,b*vec3(.95,.7,.58),smoothstep(.6,.72,sf(p*31.+9.))*.5);
+ float ru=smoothstep(.4,.62,sf(p*10.+4.)),dr=sn(vec3(p.x*45.,p.y*4.,p.z*45.));vec3 k=mix(b*1.05,vec3(.2,.085,.035)*(.6+.9*g),ru*.75);k=mix(k,vec3(.34,.15,.05),smoothstep(.55,.75,g)*ru*.55);k*=.68+.45*dr;
+ diffuseColor.rgb=mix(s,k,mt);sH=mix(g*.5-smoothstep(.6,1.,w)*.3+v*.35,g*.55+ru*.5,mt)*near;sGl=mix(.35+.9*smoothstep(.5,.8,a),mix(1.7,.25,ru),mt);}`)
+ .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=sGl;')
+ .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+ {vec3 e=-vViewPosition,sx=dFdx(e),sy=dFdy(e),r1=cross(sy,normal),r2=cross(normal,sx);float d=dot(sx,r1);vec2 h=vec2(dFdx(sH),dFdy(sH))*.022;vec3 n=abs(d)*normal-sign(d)*(h.x*r1+h.y*r2);if(dot(n,n)>0.)normal=normalize(n);}`)
+ .replace('#include <dithering_fragment>','gl_FragColor.rgb+=pow(1.-abs(dot(normalize(vViewPosition),normal)),4.)*vec3(.3,.4,.44)*.3;\n#include <dithering_fragment>')};m.customProgramCacheKey=()=>'siren'+metal;return m}
+// the rig: hips carry the legs, "up" carries chest, arms and neck, so it can hunch, lean back and shake its head
+function sirenModel(){const g=new T.Group(),m=sirenM(0),mh=sirenM(1),n='siren',rig=new T.Group(),up=new T.Group(),all=[],at=(p,k,mt,x,y,z)=>{const q=duo(model(n+k),model(n+k+'far'),mt);q.position.set(x,y,z);p.add(q);all.push(q);return q};
+ mh.emissive=m.emissive;m.addEventListener('dispose',()=>mh.dispose());g.add(rig);rig.add(up);up.position.y=1.36;at(up,'',m,0,-1.36,0);g.head=at(up,'head',mh,0,.88,-.01);
+ g.arm=['L','R'].map((s,i)=>{const k=i?1:-1,a=at(up,'arm'+s,m,k*.285,.785,-.01);a.low=at(a,'armlow'+s,m,k*.055,-.54,-.04);return a});
+ g.legs=['L','R'].map((s,i)=>{const l=at(rig,'leg'+s,m,i?.1:-.1,1.32,0);l.low=at(l,'leglow'+s,m,0,-.625,.035);return l});g.arms=g.arm[0];g.rig=rig;g.up=up;g.all=all;g.m=m;scene.add(g);return g}
+// Siren Head walks in long slow strides, stooped, arms dangling; the head jerks now and then. It leans back to breathe in and forward to scream
+function sirenPose(q,dt,mv){const g=q.g,to=(o,k,v,r)=>{o.rotation[k]+=(v-o.rotation[k])*(1-Math.exp(-r*dt))},ph=q.walk*1.1+q.ph,K=q.gait=(q.gait||0)+((mv?1:0)-(q.gait||0))*(1-Math.exp(-5*dt)),wind=q.wind>0,roar=!wind&&q.slam>.35,grab=!wind&&!roar&&q.slam>0,br=Math.sin(time*1.3+q.ph),shk=roar?Math.sin(time*47):0;let low=0;
+ g.rotation.z=0;if(!(q.hp<=0))g.rotation.x=0;
+ g.legs.forEach((l,i)=>{const a=ph+i*Math.PI,h=-Math.sin(a)*.4*K-(1-K)*.06+(roar?(i?.16:-.2):0),n=(.1+.8*Math.max(0,Math.cos(a)))*K+(1-K)*.12;l.rotation.x=h;l.low.rotation.x=n;l.rotation.z=(i?1:-1)*.03;low=Math.max(low,.625*Math.cos(h)+.69*Math.cos(h+n))});g.rig.position.y=low-1.315;
+ const st=Math.floor(ph/Math.PI+.5);if(q.foot!==undefined&&st!==q.foot&&K>.5&&dt>0){const d=nearby(q.p),s=st&1?-.26:.26;tone(62,30,.24,.34*d,'sine');hiss(.12,420,.14*d);puff(V(q.p.x+Math.cos(q.face)*s+Math.sin(q.face)*1.1,q.p.y+.1,q.p.z-Math.sin(q.face)*s+Math.cos(q.face)*1.1),['#8b7f72','#6d6661'],5,1.6,.14);if(!calm&&gap(q.p,P.p)<14&&P.p.y<50)shake=Math.max(shake,.05)}q.foot=st;
+ to(g.up,'x',wind?-.3:roar?.34:.15+br*.015+Math.abs(Math.sin(ph))*.04*K,wind?4:8);to(g.up,'y',Math.sin(ph)*.13*K,8);to(g.up,'z',Math.sin(ph)*.05*K+shk*.012,12);
+ if((q.jerk=(q.jerk??1)-dt)<=0){q.jerk=rnd(.5,2.6);q.nod=rnd(-.3,.3);q.lean=rnd(-.3,.3)}
+ to(g.head,'x',wind?-.4:roar?.12+shk*.07:-.08+br*.03,wind?5:22);to(g.head,'y',wind?0:roar?Math.sin(time*31)*.1:q.nod||0,wind?6:18);to(g.head,'z',roar?Math.sin(time*39)*.08:wind?0:q.lean||0,16);
+ const sw=1+(roar?.05+.03*shk:0);g.head.scale.setScalar(sw);
+ g.arm.forEach((a,i)=>{const k=i?1:-1,s=Math.sin(ph)*(i?-1:1);to(a,'x',wind?.35:roar?-.55:grab?-1.5:-.16+s*-.3*K+br*.03,grab?16:7);to(a,'z',k*(wind?.35:roar?.75:.05),7);to(a.low,'x',wind?-.5:roar?-1.1+shk*.05:grab?-.35:-.22-.18*K,8)})}
 function zombieModel(k){const i=k===4?3:k===6?1:k,g=new T.Group(),m=newMat(14,.5),n='zombie';g.add(duo(model(n+i),model(n+i+'far'),m));g.arms=limb(g,model(n+'arms'+i),m,0,1.32,.05,model(n+'arms'+i+'far'));g.legs=[-.14,.14].map(x=>limb(g,model(n+'leg'+i),m,x,.8,0,model(n+'leg'+i+'far')));
  if(i===3){const w=mesh(model(k===4?'hammer':'axe'),m);w.position.set(-.34,-.04,.68);w.rotation.x=.25;g.arms.add(w)}g.m=m;scene.add(g);return g}
 function pataModel(big){const g=new T.Group(),m=newMat(12,.4),lo=n=>big?0:model(n+'far');g.add(duo(model('pata'),lo('pata'),m));g.legs=[-.17,.17].map(x=>limb(g,model('pataleg'),m,x,.62,0,lo('pataleg')));
@@ -501,7 +532,7 @@ const lifeG=new T.PlaneGeometry(1,1),lifeM=c=>new T.MeshBasicMaterial({color:c,f
 lifeF.instanceColor=new T.InstancedBufferAttribute(new Float32Array(270).fill(1),3);for(const q of[lifeB,lifeF]){q.frustumCulled=false;q.count=0;scene.add(q)}lifeB.renderOrder=3;lifeF.renderOrder=4;
 function lifeBars(){let n=0;const up=cam.position.y>50,c=new T.Color(),side=V(1,0,0).applyQuaternion(cam.quaternion),o=new T.Object3D(),far=small?26:42;
  const bar=(p,y,w,f,col)=>{if(n>=90||p.y>50!==up)return;const d=Math.hypot(p.x-cam.position.x,p.z-cam.position.z);if(d>far+w*6||d<1.2)return;f=clamp(f,0,1);const h=.06+w*.025;o.quaternion.copy(cam.quaternion);o.position.set(p.x,p.y+y,p.z);o.scale.set(w+.045,h+.045,1);o.updateMatrix();lifeB.setMatrixAt(n,o.matrix);o.position.addScaledVector(side,-w*(1-f)/2);o.scale.set(Math.max(.001,w*f),h,1);o.updateMatrix();lifeF.setMatrixAt(n,o.matrix);lifeF.setColorAt(n,c.set(col||(f>.6?'#6fe06a':f>.3?'#ffd23f':'#ff4a4a')));n++};
- if(state==='play'){for(const q of sharks)bar(q.p,q.low?(q.kind==='pt'?3.05:2.2)*q.s+.15:1.15*q.s+.45,q.kind==='boss'?5:q.giant?3:q.low?.9*q.s:1.5*q.s,q.hp/q.max);if(den.hp<99.5&&den.hp>0)bar(PLANTAT,7.2,7,den.hp/100);for(const m of mates.values())if(m.seen&&!m.away&&!m.down)bar(m.p,2.35,1,m.hp/100)}
+ if(state==='play'){for(const q of sharks)bar(q.p,q.low?(q.kind==='pt'?3.05:q.kind==='z5'?3.3:2.2)*q.s+.15:1.15*q.s+.45,q.kind==='boss'?5:q.giant?3:q.low?.9*q.s:1.5*q.s,q.hp/q.max);if(den.hp<99.5&&den.hp>0)bar(PLANTAT,7.2,7,den.hp/100);for(const m of mates.values())if(m.seen&&!m.away&&!m.down)bar(m.p,2.35,1,m.hp/100)}
  lifeB.count=lifeF.count=n;lifeB.instanceMatrix.needsUpdate=lifeF.instanceMatrix.needsUpdate=lifeF.instanceColor.needsUpdate=true}
 const wear=(h,gear)=>{for(const k in h.gearM)h.gearM[k].forEach(m=>m.visible=!!gear[k]);h.cap.visible=!gear.capacete&&!(h.hatted&&h.hat.children.length&&h.bald);h.hat.visible=!gear.capacete;h.ex.visible=!(h.shades&&gear['máscara']);if(gear.armadura)h.gearM.colete[0].visible=false};
 // what the player can put together: shirt, cap, trousers, something on the head, something extra
@@ -1306,9 +1337,9 @@ function topple(q,dt){const g=q.g,first=q.drop===0;q.drop+=dt*(first?1:1);const 
  if(q.drop>=.55&&!q.thud){q.thud=1;puff(q.p.clone().setY(f+.1),['#8b7f72','#6d6661'],8,2.4,.16);tone(85,38,.16,.22*nearby(q.p),'sine')}}
 function animate(dt){
  time+=dt;for(const q of sharks.slice()){if(q.fell>0)q.fell-=dt;if(q.wind>0&&(q.wind-=dt)<=0&&q.hp>0)roar(q)}
- for(const q of sharks)if(q.kind==='npc')banditPose(q,dt);else if(q.low){const g=q.g,t=q.kind==='tung',mv=q.v.length()>.4,a=atGate(q)?Math.PI:mv&&!(q.charge>0)?Math.atan2(q.v.x,q.v.z):Math.atan2(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z),w=Math.atan2(Math.sin(a-q.face),Math.cos(a-q.face));q.face+=w*(1-Math.exp(-6*dt));g.rotation.y=q.face;hop(g,!q.giant&&g.position.distanceTo(cam.position)>(small?5:14));const pa=q.kind[0]==='p';
+ for(const q of sharks)if(q.kind==='npc')banditPose(q,dt);else if(q.low){const g=q.g,t=q.kind==='tung',mv=q.v.length()>.4,a=atGate(q)?Math.PI:mv&&!(q.charge>0)?Math.atan2(q.v.x,q.v.z):Math.atan2(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z),w=Math.atan2(Math.sin(a-q.face),Math.cos(a-q.face));q.face+=w*(1-Math.exp(-6*dt));g.rotation.y=q.face;hop(g,q.kind==='z5'?g.position.distanceTo(cam.position)>(small?16:38):!q.giant&&g.position.distanceTo(cam.position)>(small?5:14));const pa=q.kind[0]==='p';
    const sw=mv?Math.sin(q.walk*(t?1.6:q.kind==='z6'?2:3.2)+q.ph)*(q.kind==='z6'?1.5:1):0;g.legs[0].rotation.x=sw*.7;g.legs[1].rotation.x=-sw*.7;g.rotation.z=sw*(t?.05:q.giant?.04:.09);if(q.lame){const k=Math.max(0,Math.sin(q.walk*3.2+q.ph));g.legs[1].rotation.x=.55-k*.25;g.legs[1].rotation.z=.22;g.legs[0].rotation.x*=.75;g.rotation.z=-.14-k*.3;g.rotation.x=.08+k*.22}else if(q.slam>0&&q.kind==='z5')g.rotation.x=-.16-Math.sin(q.slam*40)*.02;else g.rotation.x=q.kind==='z6'&&mv?.3:0;if(q.net>0)g.rotation.z=q.fell>0?0:Math.sin(time*22+q.ph)*.05;if(q.fell>0)g.rotation.x=-1.42*down01(q);g.m.emissive.set(q.hit>0?(t?'#241614':'#7a5a50'):q.kind==='z6'?'#4a0d06':'#000');
-   if(t){const k=q.charge>0?-2.6:q.slam>0?.55:-.45+sw*.15;g.bat.rotation.x+=(k-g.bat.rotation.x)*(1-Math.exp(-(q.slam>0?40:7)*dt));g.arms.rotation.x=-sw*.5}else if(pa){if(q.kind==='pt'&&(q.charge>0||q.slam>0)){g.legs[1].rotation.x=q.charge>0?-1.5*Math.min(1,(1.05-q.charge)*3):.1;g.rotation.x=q.charge>0?-.14:.12}g.arms.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3+sw*.6;g.arm2.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3-sw*.6;if(g.guns)g.guns.forEach((n,i)=>{n.rotation.x=Math.atan2(q.p.y+n.position.y*q.s-q.tg.p.y-1.1,Math.max(4,Math.hypot(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z)));n.rotation.z=q.burst>0?time*26+i:n.rotation.z})}else{const armed=q.kind==='z3'||q.kind==='z4';g.arms.rotation.x=armed?(q.slam>0?.75-q.slam*1.2:-.75+sw*.08):q.kind==='z5'?g.arms.rotation.x+((q.slam>.35?-2.5:q.slam>0?-1.2:Math.sin(time*2+q.ph)*.12)-g.arms.rotation.x)*(1-Math.exp(-7*dt)):q.slam>0?-.9:Math.sin(time*3+q.ph)*.16-.05}}
+   if(t){const k=q.charge>0?-2.6:q.slam>0?.55:-.45+sw*.15;g.bat.rotation.x+=(k-g.bat.rotation.x)*(1-Math.exp(-(q.slam>0?40:7)*dt));g.arms.rotation.x=-sw*.5}else if(pa){if(q.kind==='pt'&&(q.charge>0||q.slam>0)){g.legs[1].rotation.x=q.charge>0?-1.5*Math.min(1,(1.05-q.charge)*3):.1;g.rotation.x=q.charge>0?-.14:.12}g.arms.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3+sw*.6;g.arm2.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3-sw*.6;if(g.guns)g.guns.forEach((n,i)=>{n.rotation.x=Math.atan2(q.p.y+n.position.y*q.s-q.tg.p.y-1.1,Math.max(4,Math.hypot(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z)));n.rotation.z=q.burst>0?time*26+i:n.rotation.z})}else if(q.kind==='z5')sirenPose(q,dt,mv);else{const armed=q.kind==='z3'||q.kind==='z4';g.arms.rotation.x=armed?(q.slam>0?.75-q.slam*1.2:-.75+sw*.08):q.slam>0?-.9:Math.sin(time*3+q.ph)*.16-.05}}
  for(const q of sharks){if(q.low)continue;const g=q.g,dx=q.tg.p.x-q.p.x,dz=q.tg.p.z-q.p.z,big=q.kind==='boss';let w=Math.atan2(dx,dz)-q.face;w=Math.atan2(Math.sin(w),Math.cos(w));q.face+=w*(1-Math.exp(-(big?1.8:6)*dt));
   // on the ground they run on three legs; in the air all three swing forward for the kick
   const G=2.1*q.s,air=q.p.y>G+.5,mv=Math.hypot(q.v.x,q.v.z)>.5,f=big?.55:1.9/q.s;q.kp=(q.kp||0)+((air?1:0)-(q.kp||0))*(1-Math.exp(-9*dt));
