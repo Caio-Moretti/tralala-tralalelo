@@ -163,7 +163,7 @@ const GUNS=[
  {n:'12 bomba',dmg:135,boom:6.8,fire:1,rate:.8,mag:6,res:18,max:36,rel:1.9,sp:64,svg:'M2 16l22-6h64v4H62v5H42l-3-3h-6l-5 6-14 1-10 3z'},
  {n:'Bazuca',dmg:430,boom:9,fire:1,rate:1,mag:1,res:4,max:10,rel:2,sp:42,svg:'M2 7l10 3h66v-2h8v12h-8v-2H54v10h-5V18H38l-3 12h-6l2-12H12L2 21z'},
  {n:'Machado',dmg:175,rate:.6,mag:0,res:0,max:0,rel:0,melee:5.2,svg:'M8 30L58 12 56 6c8-6 18-6 26-2-6 6-8 12-6 20-8-2-12-4-15-8L10 35z'},
- {n:'Pum',dmg:15,fart:16,rate:.75,mag:4,res:16,max:32,rel:1.3,svg:'M4 13h12v-1a11 10 0 0 1 22 0v3h16l24-12v29L54 21H40l-4 3h-9l-3 10h-8l3-11H4z'},
+ {n:'Pum',dmg:0,fart:22,rate:.75,mag:4,res:16,max:32,rel:1.3,svg:'M4 13h12v-1a11 10 0 0 1 22 0v3h16l24-12v29L54 21H40l-4 3h-9l-3 10h-8l3-11H4z'},
  {n:'Duas Glocks',dmg:24,rate:.13,mag:34,res:Infinity,max:Infinity,rel:1.2,spread:.014,c:'#ffb3e6',w:.8,dual:1,svg:'M4 3h34v7H22l-2 3h-5l2 9H9L6 11H4zM48 14h38v8H68l-2 3h-6l2 10h-9l-3-13h-2z'},
  {n:'Bazuca de crocodilo',short:'Croco',dmg:240,croc:1,rate:1.1,mag:1,res:3,max:6,rel:2.2,sp:24,svg:'M2 9h44l6-5h10l4 4 22 3v3l-22 1 22 2v3l-26 3H50v8h-5v-8H34l-3 10h-6l2-10H12L2 26z'},
  {n:'Mini Uzi',dmg:13,rate:.052,mag:32,res:192,max:320,rel:1.1,spread:.034,c:'#ffd23f',w:.6,svg:'M12 9h44v3h16v4H56v4H42l2 15h-9l-3-15h-6l-2 4h-6l2-4h-8z'},
@@ -864,7 +864,7 @@ const KIND={normal:{hp:180,s:.85,sp:5.8},fast:{hp:120,s:.65,sp:8.8},tank:{hp:500
 
 function say(a,c='',wave=false){const m=$('msg');m.className=wave?'hud wave':'hud';m.innerHTML='<div class="big"></div><div></div>';m.firstChild.textContent=a;m.lastChild.textContent=c;m.style.opacity=1;msgT=wave?3.4:2.8}
 const fanfare=(...f)=>f.forEach((n,i)=>setTimeout(()=>state==='play'&&tone(n,n,i===f.length-1?.6:.18,.22,'triangle'),i*150));
-function wipe(){stuck.forEach(q=>scene.remove(q.m));stuck=[];smokes=[];clouds=[];for(const q of booms)for(const m of[q.a,q.b,q.c])scene.remove(m);booms=[];crocs.forEach(q=>{scene.remove(q.m);q.m.m?.dispose()});crocs=[];burns=[];alight=[];flames=[];embers=[];sharks.concat(falling).forEach(s=>{scene.remove(s.g);s.g.m.dispose()});bolts.forEach(q=>drop(q.g));rings.forEach(q=>scene.remove(q.g));items.forEach(q=>scene.remove(q.m));traces.forEach(q=>scene.remove(q.q));sharks=[];falling=[];bolts=[];rings=[];items=[];traces=[];bullets=[];bits=[];boss=null}
+function wipe(){lures=[];gas.forEach(q=>{scene.remove(q.m);q.m.material.dispose()});gas=[];stuck.forEach(q=>scene.remove(q.m));stuck=[];smokes=[];clouds=[];for(const q of booms)for(const m of[q.a,q.b,q.c])scene.remove(m);booms=[];crocs.forEach(q=>{scene.remove(q.m);q.m.m?.dispose()});crocs=[];burns=[];alight=[];flames=[];embers=[];sharks.concat(falling).forEach(s=>{scene.remove(s.g);s.g.m.dispose()});bolts.forEach(q=>drop(q.g));rings.forEach(q=>scene.remove(q.g));items.forEach(q=>scene.remove(q.m));traces.forEach(q=>scene.remove(q.q));sharks=[];falling=[];bolts=[];rings=[];items=[];traces=[];bullets=[];bits=[];boss=null}
 const GEAR={capacete:['Capacete','protege 15%'],colete:['Colete à prova de bala','protege 25%'],armadura:['Armadura','protege 45%'],'calça':['Calça','protege 10%'],bota:['Bota','você corre mais'],'máscara':['Máscara','ninguém te vê de longe, se você não atirar']};
 let loot=[],bars=[],nades=[];const touch=()=>document.body.classList.contains('touch');
 const nadeG=model('grenade'),gasG=model('gascan'),haloM=new T.MeshBasicMaterial({color:'#ffe27a',transparent:true,opacity:.45,side:T.DoubleSide,depthWrite:false});
@@ -893,25 +893,23 @@ const iceG=(()=>{const L=[];let k=7;const rn=(a,c)=>{k=(k*16807)%2147483647;retu
 const can=()=>state==='play'&&!(P.fly>0)&&!frozen()&&!P.down&&!P.floor&&!net.menu&&!P.car&&!P.fill&&!P.vault&&!P.hide;
 let barN=0;
 const STOMP=444,SLASH=445;
-// the fart gun: one blast of green gas knocks out everybody in front of it. The giant of the last wave does not care
+// the fart gun: it throws a cloud of green gas, and the enemies cannot resist the smell
 function unnet(q){q.net=0}
 const gasT=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');for(const[a,b,r,o]of[[32,32,31,.75],[22,26,17,.5],[42,24,15,.5],[36,42,18,.5]]){const g=x.createRadialGradient(a,b,0,a,b,r);g.addColorStop(0,`rgba(255,255,255,${o})`);g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64)}return new T.CanvasTexture(c)})();let gas=[];
 function pum(v){if(!ac||v<.02)return;const n=ac.currentTime,l=rnd(.55,.8),o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain(),w=ac.createOscillator(),wg=ac.createGain(),e=ac.createGain(),b=rnd(82,112);o.type='sawtooth';o.frequency.setValueAtTime(b*1.25,n);o.frequency.linearRampToValueAtTime(b,n+l*.3);o.frequency.linearRampToValueAtTime(b*1.35,n+l*.6);o.frequency.exponentialRampToValueAtTime(b*.55,n+l);f.type='lowpass';f.Q.value=5;f.frequency.setValueAtTime(950,n);f.frequency.exponentialRampToValueAtTime(330,n+l);
  w.type='square';w.frequency.setValueAtTime(34,n);w.frequency.linearRampToValueAtTime(17,n+l);wg.gain.value=.42;g.gain.value=.55;w.connect(wg).connect(g.gain);e.gain.setValueAtTime(.001,n);e.gain.exponentialRampToValueAtTime(v,n+.02);e.gain.setValueAtTime(v,n+l*.7);e.gain.exponentialRampToValueAtTime(.001,n+l);o.connect(f).connect(g).connect(e).connect(master);o.start(n);w.start(n);o.stop(n+l);w.stop(n+l)}
-function toot(p,d,ghost){pum(.5*(ghost?nearby(p):1));hiss(.35,700,.3*(ghost?nearby(p):1));d=d.clone().normalize();const R=GUNS[9].fart,end=rayBox(p,d,R);
- for(let i=0,n=small?9:16;i<n&&gas.length<70;i++){const m=new T.Sprite(new T.SpriteMaterial({map:gasT,color:['#8fd63f','#6fb22c','#b7e35a','#a59a3a'][i%4],transparent:true,depthWrite:false,opacity:0})),k=(i+1)/n;m.position.copy(p).addScaledVector(d,.9);m.material.rotation=rnd(0,6);scene.add(m);gas.push({m,t:0,l:rnd(.9,1.5),v:d.clone().multiplyScalar(end*k*3.4).add(V(rnd(-1,1),rnd(-.5,1),rnd(-1,1)).multiplyScalar(1+5*k)),s:.5+k*2.1,r:rnd(-1,1)})}
- for(const g of rayPanes(p,d,end))shatter(g,!ghost,d,p.clone());if(ghost)return;
- for(const q of sharks.slice()){const c=center(q),a=c.clone().sub(p),l=a.length();if(isBoss(q))a.y*=.2;if(l>R+girth(q)||a.normalize().dot(d)<(l<4?.35:.8)||!sees(p,c))continue;blow(q)}}
+function cloud(p,v,s,l){const m=new T.Sprite(new T.SpriteMaterial({map:gasT,color:['#8fd63f','#6fb22c','#b7e35a','#a59a3a'][Math.random()*4|0],transparent:true,depthWrite:false,opacity:0}));m.position.copy(p);m.material.rotation=rnd(0,6);scene.add(m);gas.push({m,t:0,l,v,s,r:rnd(-1,1)})}
+function toot(p,d,ghost){pum(.5*(ghost?nearby(p):1));hiss(.35,700,.3*(ghost?nearby(p):1));d=d.clone().normalize();let end=Math.max(.6,rayBox(p,d,GUNS[9].fart)-.7);if(d.y<0)end=Math.min(end,Math.max(.6,(p.y-floorAt(p)-.2)/-d.y));
+ for(let i=0,n=small?9:16;i<n&&gas.length<90;i++){const k=(i+1)/n;cloud(p.clone().addScaledVector(d,.9),d.clone().multiplyScalar(end*k*3.4).add(V(rnd(-1,1),rnd(-.5,1),rnd(-1,1)).multiplyScalar(1+3*k)),.5+k*2.1,rnd(.9,1.5))}
+ for(const g of rayPanes(p,d,end))shatter(g,!ghost,d,p.clone());const q=p.clone().addScaledVector(d,end);q.y=floorAt(q);if(lures.length>5)lures.shift();lures.push({p:q,t:LURE,n:.3,lure:true,id:0});navT=0}
 function gasTick(dt){for(const q of gas){q.t+=dt;const k=q.t/q.l;q.m.position.addScaledVector(q.v,dt);q.v.multiplyScalar(Math.exp(-3.4*dt));q.v.y+=dt*.8;q.m.scale.setScalar(.3+q.s*Math.sqrt(k));q.m.material.rotation+=q.r*dt;q.m.material.opacity=.62*Math.min(1,k*8)*(1-k);if(k>=1){scene.remove(q.m);q.m.material.dispose()}}gas=gas.filter(q=>q.t<q.l)}
-// whoever breathes it faints: flat on the ground for FAINT seconds, then slowly up again. Bosses are too big to faint, they only stand there dizzy.
-// The shooter says who was hit, the host decides
-const FAINT=5,DIZZY=2.5;
-function faint(q){if(q.hp<=0||q.kind==='hunt')return;q.stink=isBoss(q)?DIZZY:FAINT;
- if(isBoss(q)){q.net=DIZZY;q.leap=null;q.rush=q.burst=q.charge=q.slam=q.shots=0;q.v.set(0,0,0);rings.filter(r=>r.owner===q).forEach(r=>{r.t=0;r.off=1});return}
- if(q.fell>.75){q.fellT=FAINT;q.fell=FAINT-.6;q.net=Math.max(q.net,q.fell)}else if(!(q.fell>0))floored(q,FAINT);if(q.kind==='npc')q.floor=FAINT}
-function blow(q){hitT=.1;if(!hosting())return say2(['E',q.id]);if(q.kind==='hunt'||q.intro>0||q.hp<=0)return;q.guard=false;faint(q);tell(['q',q.id]);hurt(q,GUNS[9].dmg*M.dmg,V(0,0,0),0,true)}
-// green fumes rise from whoever is out cold
-function fumes(dt){for(const q of sharks)if(q.stink>0){q.stink-=dt;if(Math.random()<dt*7&&bits.length<330)puff(center(q).setY(q.p.y+(isBoss(q)&&q.low?2*q.s:.6)),['#8fd63f','#b7e35a'],1,.7,.12,.9)}}
+// the cloud stays where it lands for LURE seconds. Every enemy within SMELLS metres runs to it and forgets the players, the giant of the last wave comes from farther
+const LURE=8,SMELLS=34;let lures=[];
+const lureMap={walls:doors.walls,dist:new Int16Array(GN*GN)},lureFar={walls:around.walls,dist:new Int16Array(GN*GN)};
+function lureFor(q){let b=null,bd=q.kind==='hunt'?70:SMELLS;for(const l of lures){const d=gap(l.p,q.p);if(d<bd&&placeOf(l.p)===placeOf(q.p)){bd=d;b=l}}return b}
+// under the spell nobody bites, shoots or jumps
+function charmed(q,l){if(q.tg!==l){q.tg=l;q.burst=q.rush=q.charge=0;q.shots=0;rings.filter(r=>r.owner===q).forEach(r=>{r.t=0;r.off=1})}q.guard=false;q.seek=0;q.burst=0;for(const k of['cool','dive','yell','dashC'])q[k]=Math.max(q[k]||0,.7)}
+function lureTick(dt){for(const l of lures){l.t-=dt;l.n-=dt;if(l.n<=0&&gas.length<(small?60:110)){l.n=small?.22:.12;cloud(V(l.p.x+rnd(-.9,.9),l.p.y+rnd(.2,.9),l.p.z+rnd(-.9,.9)),V(rnd(-1.1,1.1),rnd(1.4,3.6),rnd(-1.1,1.1)),rnd(2.2,3.8),rnd(1.5,2.4))}}lures=lures.filter(l=>l.t>0)}
 // rockets and explosive shells fly; everybody sees them, only the shooter's one does damage
 let shells=[],stuck=[];const shellG={13:bake(arrowParts(-.3)),6:bake([part(new T.LatheGeometry([[0,-.13],[.05,-.13],[.05,.05],[.03,.11],[0,.13]].map(p=>new T.Vector2(...p)),9).rotateX(Math.PI/2),'#c8502c'),part(CYL,'#e0ad48',[0,0,-.12],[Math.PI/2,0,0],[.055,.05,.055])]),7:model('rocket')};
 const floorAt=p=>{if(p.y>50)return 60.03;const h=houseAt(p);return h&&p.y>UPPER?UPPER+.03:.03};
@@ -1034,7 +1032,7 @@ function shark(kind,x,z,y){const zed=kind[0]==='z'||kind==='p0'||kind==='pt',gia
 let eid=0;
 // the squad that attacks the plant: it walks to the gate and hits it. Whoever hurts them or comes very close gets chased for a while
 const GATE=V(0,0,-38);
-function sieging(q,U,hidden,dt){if(!q.gate)return false;q.mad=Math.max(0,(q.mad||0)-dt);if(!hidden&&gap(U.p,q.p)<(q.squad?8:15)&&Math.abs(U.p.y-q.p.y)<(q.kind==='sky'?12:3))q.mad=Math.max(q.mad,q.squad?3:5);return q.guard=den.hp>0&&!(q.mad>0)&&placeOf(q.p)<0}
+function sieging(q,U,hidden,dt){if(!q.gate||U.lure)return false;q.mad=Math.max(0,(q.mad||0)-dt);if(!hidden&&gap(U.p,q.p)<(q.squad?8:15)&&Math.abs(U.p.y-q.p.y)<(q.kind==='sky'?12:3))q.mad=Math.max(q.mad,q.squad?3:5);return q.guard=den.hp>0&&!(q.mad>0)&&placeOf(q.p)<0}
 const atGate=q=>q.gate&&q.guard&&!(q.net>0)&&Math.abs(q.p.x)<13&&q.p.z<-32.5&&q.p.z>-45,beat=q=>V(q.gate.x+Math.sin(time*1.3+q.ph)*.7,0,q.gate.z+Math.cos(time*1.1+q.ph)*.5);
 // the plant's life, on every screen; only the host takes it away. A few attackers need over a minute, a full squad about 45 seconds
 function plantTick(dt){if(hosting()&&den.hp>0){const n=guardsOf(wave),at=sharks.filter(atGate);den.hp=Math.max(0,den.hp-Math.min(at.length,n)*dt*(1.1+.12*n)/n);
@@ -1134,7 +1132,7 @@ function ray(a,d,mz,w,k){let pierce=(w.pierce||0)+M.pierce,bounce=(w.bounce||0)+
 function shoot(){
  const w=GUNS[P.gun],a=P.ammo[P.gun];if(w.fist)return punch();if(P.cool>0||P.rel||!can())return;
  const d=fwd(),from=cam.position.clone(),skip=Math.max(0,from.distanceTo(P.p.clone().setY(P.p.y+1.6))-.3);
- from.addScaledVector(d,skip);if(!w.melee&&a.m>0)P.loud=3.5;
+ from.addScaledVector(d,skip);if(!w.melee&&!w.fart&&a.m>0)P.loud=3.5;
  if(w.melee){P.shot=.2;P.cool=w.rate*M.rate;P.swing=.3;hiss(.16,1400,.16);const h=aimAt(from,d,w.melee,.9);for(const k of rayPanes(from,d,3))shatter(k,true,d,from.clone().addScaledVector(d,1.6));
   // the pickaxe is forgiving: anything close in front counts
   let who=h.who;if(!who){let bd=4.4;for(const s of sharks){const q=s.p.clone().sub(P.p).setY(0),l=q.length()-s.s*1.5;if(l<bd&&s.p.y-s.s*1.2<P.p.y+3.4&&q.normalize().dot(V(Math.sin(yaw),0,Math.cos(yaw)))>.35){bd=l;who=s}}}
@@ -1422,7 +1420,7 @@ function step(dt){if(P.picks>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())retu
  placeCam(dt);if(fire)shoot();if(state!=='play')return;
  // waves
  if(!hosting())follow(dt);else{
- const T0=targets();if((navT-=dt)<=0){navT=.25;const ps=(T0.length?T0.map(u=>u.p):[P.p]).map(p=>placeOf(p)>=0?D[0].door:upstairs(p)?.foot||p);field(ps,doors);parked();field(ps,around)}
+ const T0=targets();if((navT-=dt)<=0){navT=.25;const ps=(T0.length?T0.map(u=>u.p):[P.p]).map(p=>placeOf(p)>=0?D[0].door:upstairs(p)?.foot||p);field(ps,doors);parked();field(ps,around);if(lures.length){const ls=lures.map(l=>placeOf(l.p)>=0?D[0].door:l.p);field(ls,lureMap);field(ls,lureFar)}}
  if(net.on&&!T0.length&&(todo.length||sharks.length)&&(net.fall+=dt)>2.5){net.fall=0;kills=0;fresh();startAll(1);say('Todo mundo caiu','O jogo volta para a onda 1');return}else if(T0.length)net.fall=0;
  const cap=Math.min(small?17:32,10+wave*4+(crew()-1)*3);if(todo.length&&(spawnT-=dt)<=0&&foes()<cap){march(todo.shift());spawnT=waveSize(wave)>40?.28:.5}
  if(boss&&boss.hp>0&&boss.kind!=='z5'&&(addT-=dt)<=0){addT=9;if(sharks.length<12){const it=[Math.random()<.5?'ammo':'hp',r2(P.p.x+rnd(-12,12)),r2(P.p.z+rnd(-12,12))];item(...it);tell(['i',...it])}}
@@ -1430,7 +1428,8 @@ function step(dt){if(P.picks>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())retu
  // sharks
  for(const q of sharks){
   if(!T0.includes(q.tg)||(q.seek-=dt)<=0){q.seek=rnd(.6,1.2);let bd=1e9;for(const u of T0){const d=u.p.distanceTo(q.p);if(d<bd){bd=d;q.tg=u}}}
-  const U=q.tg,hidden=!T0.length||(U===P?P.gear['máscara']&&P.loud<=0:U.hid),eye=U.p.clone();eye.y+=1.2;
+  const smell=lures.length&&!(q.intro>0)&&!q.leap?lureFor(q):null;if(smell&&q.kind!=='hunt')charmed(q,smell);
+  const U=q.tg,hidden=U.lure?false:!T0.length||(U===P?P.gear['máscara']&&P.loud<=0:U.hid),eye=U.p.clone();eye.y+=1.2;
   if(q.kind==='npc'){bandit(q,dt,hidden,U);continue}
   if(q.kind==='hunt'){seek(q,dt);continue}
   if(q.low){walk(q,dt,hidden,U);continue}
@@ -1442,7 +1441,7 @@ function step(dt){if(P.picks>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())retu
   const see=big||(!(hidden&&d2>9)&&sees(sky?q.p.clone():q.p.clone().setY(Math.min(q.p.y,1.7+B)),eye));let goal;
   if(sieging(q,U,hidden,dt))goal=gap(q.p,q.gate)>6?sky?q.gate.clone():route2(q):beat(q);
   else if(big){const l=Math.hypot(U.p.x,U.p.z)||1;goal=V(U.p.x/l*12,0,U.p.z/l*12);if(goal.dot(q.p)<0||Math.abs(goal.x*q.p.z-goal.z*q.p.x)>90){const a=Math.atan2(q.p.z,q.p.x),w=Math.atan2(goal.z,goal.x)-a,t=a+Math.sign(Math.atan2(Math.sin(w),Math.cos(w)))*.5;goal=V(Math.cos(t)*12.5,0,Math.sin(t)*12.5)}}
-  else if(out)goal=out.clone();else if(!see)goal=B?q.p.clone():hidden?roam(q):route(q.p,around);
+  else if(out)goal=out.clone();else if(!see)goal=B?q.p.clone():hidden?roam(q):route(q.p,U.lure?lureFar:around);
   else{q.a+=dt*.4*(q.ph>4.5?1:-1);const o=sky?6:d2>9?1.5:3;goal=V(U.p.x+Math.cos(q.a)*o,0,U.p.z+Math.sin(q.a)*o);}
   // pressed against a wall or a car: circle the other way, and step aside for a moment
   if(!big&&!atGate(q)&&!B){q.still=gap(goal,q.p)>1.5&&gap(q.p,q.was||q.p)<q.sp*dt*.25?(q.still||0)+dt:0;q.was=q.p.clone();if(q.still>.4){q.still=0;q.ph=9-q.ph;q.a=Math.atan2(q.p.z-U.p.z,q.p.x-U.p.x)+(q.ph>4.5?.7:-.7);q.slip=rnd(.5,1);const a=rnd(0,TAU);q.sx=Math.cos(a);q.sz=Math.sin(a)}if((q.slip=(q.slip||0)-dt)>0)goal=V(q.p.x+q.sx*5,0,q.p.z+q.sz*5)}
@@ -1472,7 +1471,7 @@ function step(dt){if(P.picks>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())retu
  for(const q of loot.slice())if(Math.hypot(q.p.x-P.p.x,q.p.z-P.p.z)<1.6&&Math.abs(P.p.y-q.y)<1.8){loot.splice(loot.indexOf(q),1);take(q)}
  for(const q of bars.slice()){q.t-=dt;if(q.t<=0)unbar(q);else if(q.hp<=0&&hosting())unbar(q,true)}
  for(const q of nades){q.t-=dt;q.v.y-=20*dt;const y=q.p.y,L=q.v.length()*dt,dn=q.v.clone().normalize();if(rayBox(q.p,dn,L+.15,true)<L+.1&&face.ax!=='y'){q.v[face.ax]*=-.4}q.p.addScaledVector(q.v,dt);{const n=placeOf(q.p);if(n>=0&&q.p.y>SKY+D[n].h-.2){q.p.y=SKY+D[n].h-.2;q.v.y=-Math.abs(q.v.y)*.4}}const x=q.p.x,z=q.p.z,f=pushOut(q.p,.2,y);if(x!==q.p.x||z!==q.p.z){q.v.x*=-.4;q.v.z*=-.4}if(q.p.y<f+.2){q.p.y=f+.2;q.v.y=Math.abs(q.v.y)*.4;q.v.x*=.6;q.v.z*=.6}q.m.rotation.x+=dt*9;
-  if(sharks.some(s=>center(s).distanceTo(q.p)<s.s*1.1+.3))q.t=0;if(q.t<=0){scene.remove(q.m);const y=floorAt(q.p);if(q.p.y-y<1)mark(scorchI,V(q.p.x,y+.03,q.p.z),'y',1,5);blast(q.p,q.ghost);nearBlast(q.p)}}nades=nades.filter(q=>q.t>0);flyShells(dt);gasTick(dt);boomTick(dt);
+  if(sharks.some(s=>center(s).distanceTo(q.p)<s.s*1.1+.3))q.t=0;if(q.t<=0){scene.remove(q.m);const y=floorAt(q.p);if(q.p.y-y<1)mark(scorchI,V(q.p.x,y+.03,q.p.z),'y',1,5);blast(q.p,q.ghost);nearBlast(q.p)}}nades=nades.filter(q=>q.t>0);flyShells(dt);gasTick(dt);lureTick(dt);boomTick(dt);
 }
 // two floors: zombies walk to the foot of the stairs, up to the head, and back down again
 const onStairs=(h,p)=>{const[a,c]=h.stairs;return p.y>.3&&p.x>Math.min(a.x,c.x)&&p.x<Math.max(a.x,c.x)&&p.z>Math.min(a.z,c.z)&&p.z<Math.max(a.z,c.z)};
@@ -1582,7 +1581,7 @@ function huntStart(){todo=['hunt'];addT=1e9;if(hosting())for(const q of sharks.f
 // the host walks it: to any noise first, otherwise from one spot near a player to the next, stopping to look around and into the houses
 function seek(q,dt){q.hp-=dt;q.hit=Math.max(0,q.hit-dt);q.slam=Math.max(0,q.slam||0)-dt;if(q.hp<=0){tell(['x',q.id,'']);kill(q,'');say('Ele foi embora!','O dia nasceu e vocês escaparam',true);return}
  const T0=targets(),rage=q.hp<45;if(q.hp>SEEK){q.v.set(0,0,0);return}
- q.heard=Math.max(0,(q.heard||0)-dt);for(const u of T0){const d=gap(u.p,q.p),v=Math.hypot(u.v?.x||0,u.v?.z||0),gun=u===P?P.loud>3:u.fire,car=u===P?!!P.car:cars.some(c=>c.by===u.id);if(gun&&d<75||car&&v>2&&d<45||v>8.6&&d<15){q.heard=6;q.mem=u.p.clone();if(!(q.noiseT>time)){q.noiseT=time+1.2;aimFor(q,u.p,3)}}}
+ q.heard=Math.max(0,(q.heard||0)-dt);const smell=lureFor(q);if(smell){q.heard=6;q.mem=smell.p.clone();if(q.sniff!==smell){q.sniff=smell;q.look=0;aimFor(q,smell.p,2)}}else for(const u of T0){const d=gap(u.p,q.p),v=Math.hypot(u.v?.x||0,u.v?.z||0),gun=u===P?P.loud>3:u.fire,car=u===P?!!P.car:cars.some(c=>c.by===u.id);if(gun&&d<75||car&&v>2&&d<45||v>8.6&&d<15){q.heard=6;q.mem=u.p.clone();if(!(q.noiseT>time)){q.noiseT=time+1.2;aimFor(q,u.p,3)}}}
  if(!q.goal)aimFor(q);
  q.left=(q.left||0)-dt;const at=gap(q.p,q.goal)<2.2;
  if(q.look>0){q.look-=dt;const a=q.look1+Math.sin(q.look*2.1+q.ph)*.75,w=a-q.face;q.face+=clamp(Math.atan2(Math.sin(w),Math.cos(w)),-2.1*dt,2.1*dt);q.v.multiplyScalar(Math.exp(-8*dt));if(q.look<=0)aimFor(q);return}
@@ -1608,9 +1607,9 @@ function walk(q,dt,hidden,U){
  q.hit=Math.max(0,q.hit-dt);q.run-=dt;if(q.intro>0){q.v.set(0,0,0);q.net=0;return}if(q.net>0){if(q.fell>0){slide(q.p,q.kb.x*dt,q.kb.z*dt,girth(q),q.p.y);q.kb.multiplyScalar(Math.exp(-6*dt))}if((q.net-=dt)<=0)unnet(q);q.v.set(0,0,0);return}
  if(q.cold>0)q.cold-=dt;
  const big=q.giant,capu=q.kind==='capu',tung=q.kind==='tung',pata=q.kind==='pata',arm=q.kind==='z3'||q.kind==='z4',dx=U.p.x-q.p.x,dz=U.p.z-q.p.z,d=Math.hypot(dx,dz)||1,lost=hidden&&d>9&&!big,level=Math.abs(U.p.y-q.p.y)<1.3,clear=sees(V(q.p.x,q.p.y+.5,q.p.z),V(U.p.x,U.p.y+.5,U.p.z)),near=big?d<2.5||sees(V(q.p.x,.5,q.p.z),V(U.p.x,.5,U.p.z),true):level&&(d<2.5||clear),home=sieging(q,U,hidden,dt),steps=big?null:home?null:lost?(q.p.y>.9?climb(q,{p:V(0,0,0)}):null):climb(q,U);
- const way=big?route(q.p,around):null,shut=!!way?.far,thru=home?null:through(q,U,dt),goal=home?(gap(q.p,q.gate)>6?route2(q):beat(q)):thru?thru.clone():steps?steps.clone():lost?roam(q):near?U.p.clone():big&&!shut?way:route(q.p);if(big&&near&&!pata&&U.v)goal.addScaledVector(U.v,Math.min(.8,d/12));goal.sub(q.p).setY(0);
+ const way=big?route(q.p,U.lure?lureFar:around):null,shut=!!way?.far,thru=home?null:through(q,U,dt),goal=home?(gap(q.p,q.gate)>6?route2(q):beat(q)):thru?thru.clone():steps?steps.clone():lost?roam(q):near?U.p.clone():big&&!shut?way:route(q.p,U.lure?lureMap:doors);if(big&&near&&!pata&&U.v)goal.addScaledVector(U.v,Math.min(.8,d/12));goal.sub(q.p).setY(0);
  // Patapim circles while it fires and backs off when someone gets too close
- const duel=pata&&clear&&d<11;if(duel){const o=q.ph>4.5?1:-1,k=d<6?-1:0;goal.set(dx*k-dz*o*.6,0,dz*k+dx*o*.6)}
+ const duel=pata&&!U.lure&&clear&&d<11;if(duel){const o=q.ph>4.5?1:-1,k=d<6?-1:0;goal.set(dx*k-dz*o*.6,0,dz*k+dx*o*.6)}
  if(q.side>0){q.side-=dt;goal.set(-goal.z*q.turn,0,goal.x*q.turn)}
  const l=goal.length()||1,stop=!duel&&((big||level)&&d<(tung||capu?3.4:pata?3:q.giant?2.6:arm?1.3:.95)||(tung||capu||q.kind==='pt')&&q.charge>0||q.slam>0);goal.multiplyScalar((stop?0:q.sp*(home?1.35:lost?.45:big?1:d>26?1.75:near&&d<12?1.35:1.15)*(q.lame?.42:1)*(q.cold>0?.4:1)*(duel?.6:1)*(tung&&q.hp<q.max*.5?1.45:1)*(capu&&q.dash>0?2.7:1))/l);
  q.v.lerp(goal,1-Math.exp(-6*dt));const from=q.p.clone();q.walk+=q.v.length()*dt;
@@ -1671,7 +1670,7 @@ function animate(dt){
  for(const q of falling){q.t-=dt;if(q.kind==='npc'||q.zed&&!isBoss(q)){topple(q,dt);if(q.t<=0){puff(q.p.clone().setY(q.p.y+.25),['#8cb87a','#5a7f9b','#8b7f72'],12,2.5,.18,.8);scene.remove(q.g);q.g.m.dispose()}continue}if(q.low){q.g.rotation.x=Math.max(-1.5,q.g.rotation.x-dt*(isBoss(q)?1:5));if(isBoss(q)&&Math.random()<.3){puff(q.p.clone().add(V(rnd(-3,3),rnd(1,6),rnd(-3,3))),['#ffcf7a','#d9a86a'],10,8,.4,1);hiss(.3,800,.2)}if(q.t<=0){puff(q.p.clone().setY(.6),q.zed?['#8cb87a','#5a7f9b','#fff4e2']:['#b8794a','#d9a86a','#ffcf7a'],q.zed?16:90,q.zed?5:14,q.zed?.2:.5,.9);scene.remove(q.g);q.g.m.dispose()}continue}q.p.y=Math.max(q.p.y-(isBoss(q)?3:7)*dt,q.s*.8);q.g.rotation.z+=dt*(isBoss(q)?.5:7);q.g.glow.scale.setScalar(.001);if(isBoss(q)&&Math.random()<.4){puff(q.p.clone().add(V(rnd(-7,7),rnd(-3,3),rnd(-7,7))),['#ffcf7a','#ff8a5c','#fff4e2'],12,9,.6,1);hiss(.3,800,.2)}if(q.t<=0){puff(q.p,['#fff4e2','#4f8fb5','#ffcf7a','#2467c9'],isBoss(q)?120:26,isBoss(q)?18:8,isBoss(q)?.7:.3,1);scene.remove(q.g);q.g.m.dispose()}}
  falling=falling.filter(q=>q.t>0);
  // hero
- pose(me,P,yaw,pitch);firstPerson();if(!$('skin').hidden&&state!=='play')me.hero.rotation.y+=time*.9;denTick(dt);crewTick(dt);huntTick(dt);fumes(dt);lifeBars();king.visible=wave<10||wave===10&&todo.includes('boss');king.position.set(THRONE.x,13.1,THRONE.z);king.legs.forEach((n,i)=>n.rotation.x=[-.25,-.25,.2][i]);carsTick(dt);if(waves.length){for(const q of waves){q.t+=dt;if(!q.m){q.m=new T.Mesh(waveG,new T.MeshBasicMaterial({color:'#e8f6c8',transparent:true,depthWrite:false}));q.m.rotation.x=Math.PI/2;q.m.position.copy(q.p);scene.add(q.m)}q.m.scale.setScalar(1+q.t*16);q.m.material.opacity=.5*(1-q.t/1.1);if(q.t>1.1){scene.remove(q.m);q.m.material.dispose()}}for(let i=waves.length;i--;)if(waves[i].t>1.1)waves.splice(i,1)}for(const m of mates.values()){mateAnim(m,dt);if(cars.some(q=>q.by===m.id&&!q.k.seat))m.h.hero.visible=false}
+ pose(me,P,yaw,pitch);firstPerson();if(!$('skin').hidden&&state!=='play')me.hero.rotation.y+=time*.9;denTick(dt);crewTick(dt);huntTick(dt);lifeBars();king.visible=wave<10||wave===10&&todo.includes('boss');king.position.set(THRONE.x,13.1,THRONE.z);king.legs.forEach((n,i)=>n.rotation.x=[-.25,-.25,.2][i]);carsTick(dt);if(waves.length){for(const q of waves){q.t+=dt;if(!q.m){q.m=new T.Mesh(waveG,new T.MeshBasicMaterial({color:'#e8f6c8',transparent:true,depthWrite:false}));q.m.rotation.x=Math.PI/2;q.m.position.copy(q.p);scene.add(q.m)}q.m.scale.setScalar(1+q.t*16);q.m.material.opacity=.5*(1-q.t/1.1);if(q.t>1.1){scene.remove(q.m);q.m.material.dispose()}}for(let i=waves.length;i--;)if(waves[i].t>1.1)waves.splice(i,1)}for(const m of mates.values()){mateAnim(m,dt);if(cars.some(q=>q.by===m.id&&!q.k.seat))m.h.hero.visible=false}
  // instanced effects
  bullets.forEach((q,i)=>{dummy.position.copy(q.p);dummy.lookAt(q.p.x+q.v.x,q.p.y+q.v.y,q.p.z+q.v.z);dummy.scale.setScalar(1);dummy.updateMatrix();bulletI.setMatrixAt(i,dummy.matrix);haloI.setMatrixAt(i,dummy.matrix)});bulletI.count=haloI.count=bullets.length;bulletI.instanceMatrix.needsUpdate=haloI.instanceMatrix.needsUpdate=true;
  furnish(dt);shardTick(dt);fireTick(dt);crocTick(dt);if(state==='play')plantTick(dt);for(const q of bits){q.t-=dt;q.v.y-=9*dt;q.p.addScaledVector(q.v,dt);if(q.p.y<.05){q.p.y=.05;q.v.multiplyScalar(.5)}}bits=bits.filter(q=>q.t>0);
@@ -1765,7 +1764,6 @@ function world(m){
   case'X':if(!document.hidden){const q=sharks.find(q=>q.kind==='hunt'),m=mates.get(net.host);if(q&&m)eyeBeam(q,m.p)}break;
   case'c':cleared();break;
   case'f':{const q=by(e[1]);if(q)q.cold=2;break}
-  case'q':{const q=by(e[1]);if(q)faint(q);break}
   case'y':{const q=by(e[1]);if(q&&!document.hidden)scream(q);break}
   case'v':end(true);return}
  for(const q of sharks.slice())if(!live.has(q.id)){sharks.splice(sharks.indexOf(q),1);scene.remove(q.g);q.g.m.dispose();if(q===boss)boss=sharks.find(isBoss)||null}
@@ -1780,7 +1778,6 @@ function mateEvents(m,msg){
   case'C':case'D':{const q=cars[num(e[1])];if(q&&P.car===q&&e[0]==='C'&&m.id<net.id)leaveCar();if(q&&P.car!==q&&!(e[0]==='D'&&q.by&&q.by!==m.id)){q.by=e[0]==='C'?m.id:0;q.to.set(clamp(num(e[2]),-HALF,HALF),0,clamp(num(e[3]),-HALF,HALF));q.ty=num(e[4]);q.fuel=clamp(num(e[5]),0,100);{const o=num(e[7])&2047|(q.mine?q.off&1536:0);q.hull=clamp(num(e[8]),0,q.k.life);if(o!==q.off)setOff(q,o,true)}if(!q.by){q.p.copy(q.to);q.yaw=q.ty}}break}
   case'G':for(const i of e.slice(1,400))shatter(num(i)|0,false,null,null,e.length>9);break;
   case'K':if(shellG[e[1]]||GUNS[e[1]]?.croc||GUNS[e[1]]?.fart)launch(num(e[1]),vec(e,2),vec(e,5),true);break;
-  case'E':if(hosting()){const q=sharks.find(q=>q.id===e[1]);if(q)blow(q)}break;
   case'S':if(hosting()){const q=sharks.find(q=>q.id===e[1]);if(q)chill(q)}break;
   case'Z':mateSkin(m,e.slice(0,6));break;
   case'O':{const f=num(e[5])|0;den.k.set(clamp(num(e[3]),-HALF,HALF),UPPER,clamp(num(e[4]),-HALF,HALF));if(f&1)den.key=1;if(f&2&&!den.open)openHatch();if(e[6])den.saved=num(e[6])|0;keyLoot();break}
@@ -1904,7 +1901,7 @@ function boot(d){
  P.ammo=GUNS.map(w=>({m:w.mag,r:w.res}));if(d?.own){P.own=OWN().map((v,i)=>d.own[i]||v);const o=P.own.map((v,i)=>v&&i!==HAND?i:-1).filter(i=>i>=0).slice(0,3);if(o.length){P.slots=o;P.gun=o[0]}}if(d?.gear)P.gear=d.gear;dress();P.p.set(2.5,0,9.3);yaw=-.35;pitch=.1;
  [['normal',3.9,5.3,2],['fast',.3,5.2,-1],['tank',9,8.5,-9],['z0',.6,0,4.5],['z1',5.8,0,3],['z2',3.4,0,-1],['z1',-1.5,0,-3]].forEach(([k,x,y,z],i)=>{const s=shark(k,x,z,y);s.face=.2;});
  $('go').disabled=false;if($('go').textContent==='Carregando...')$('go').textContent='Jogar';requestAnimationFrame(frame)}
-window.game={sixSeven,get ac(){return ac},get master(){return master},nooks,cover,tuck,hideIn,comeOut,seek,inSight,get spot(){return glare},crewHurt,crewFull,doorS,envU,T,get pip(){return pip},roofed,flung,climbAt,windowAhead,knock,bite,lie,get shells(){return shells},get stuck(){return stuck},ram,dan,through,stomped,waveSize,pools,vault,get holes(){return holes},openWall,mendWalls,batter,wallAt,rayBox,face,doors,D,den,placeAct,placeOf,atGate,trap3,trail:()=>trail,fah,crewB,setSkin,get skin(){return SK},SHOTS,get film(){return film},tick,net,mates,startAll,ouch,get s(){return{state,wave,sharks,todo,P,bullets,boss,kills,rings,items,bars,nades,falling,rest,cam,info:R.info.render}},begin,look:(a,c)=>{yaw=a;pitch=c},set fire(v){fire=v},hurt,play,spawn,barrier,grenade,heal,pick,shoot,punch,useCar,bang,setOff,shotCar,hurtCar,get loosew(){return loosew},RIDES,cars,panes,loot:()=>loot,sees,field,climb,get shards(){return{loose:loose.length,down:shardI.count}},boxes,houses,launch,shatter,blow,toot,get gas(){return gas},cam,roofed,set aim(v){P.aim=v},keys,scene,R,M,UPS,retune,gainXp,openBag,closeSheet,get sheet(){return sheet},cycle,ignite,burnAt,get fx(){return{booms,smokes,crocs,burns,alight,flames}}};
+window.game={sixSeven,get ac(){return ac},get master(){return master},nooks,cover,tuck,hideIn,comeOut,seek,inSight,get spot(){return glare},crewHurt,crewFull,doorS,envU,T,get pip(){return pip},roofed,flung,climbAt,windowAhead,knock,bite,lie,get shells(){return shells},get stuck(){return stuck},ram,dan,through,stomped,waveSize,pools,vault,get holes(){return holes},openWall,mendWalls,batter,wallAt,rayBox,face,doors,D,den,placeAct,placeOf,atGate,trap3,trail:()=>trail,fah,crewB,setSkin,get skin(){return SK},SHOTS,get film(){return film},tick,net,mates,startAll,ouch,get s(){return{state,wave,sharks,todo,P,bullets,boss,kills,rings,items,bars,nades,falling,rest,cam,info:R.info.render}},begin,look:(a,c)=>{yaw=a;pitch=c},set fire(v){fire=v},hurt,play,spawn,barrier,grenade,heal,pick,shoot,punch,useCar,bang,setOff,shotCar,hurtCar,get loosew(){return loosew},RIDES,cars,panes,loot:()=>loot,sees,field,climb,get shards(){return{loose:loose.length,down:shardI.count}},boxes,houses,launch,shatter,toot,lureFor,get lures(){return lures},get gas(){return gas},cam,roofed,set aim(v){P.aim=v},keys,scene,R,M,UPS,retune,gainXp,openBag,closeSheet,get sheet(){return sheet},cycle,ignite,burnAt,get fx(){return{booms,smokes,crocs,burns,alight,flames}}};
 ready();const hot=window.claude?.hot;hot?.snapshot?.(()=>state==='won'?{}:{wave,kills,own:P.own,gear:P.gear});hot?.ready?hot.ready(boot):boot(hot?.data??{});
 }
 </script>
