@@ -3,6 +3,28 @@ from lib import *
 BELLY, MOUTH = '#f4eee2', '#7c1f33'
 
 
+def eyeball(c, d, r):
+    """One fine ball, its rings run round the pupil: dark white, a fibrous amber iris with a dark rim, and a slit."""
+    t = np.concatenate([np.linspace(.001, .8, 30), np.linspace(.9, math.pi - .01, 12)])
+    g = lathe('#1a1c1f', [(max(1e-4, math.sin(a)), math.cos(a)) for a in t], 64)
+    x, y, z = g.V.T
+    a, b = np.arccos(np.clip(y, -1, 1)), np.arctan2(x, z)
+    g.mix('#6b6250', smooth(1.25, .8, a) * .8)
+    f = .5 + .5 * np.sin(b * 23 + 2 * np.sin(b * 7))
+    g.mix('#b9822b', smooth(.72, .66, a)).mix('#5e3a12', smooth(.4, 1, f) * smooth(.12, .3, a) * smooth(.7, .6, a) * .6).mix('#e0b456', smooth(.36, .2, a) * .5)
+    g.mix('#0d0b0a', smooth(.55, .68, a) * smooth(.8, .7, a) * .85)
+    g.mix('#050607', smooth(1.12, .9, np.hypot(x / .13, z / .5)) * (y > 0))
+    g.V *= r
+    f3 = np.asarray(d) / np.linalg.norm(d)
+    u = np.array([0, 1., 0]) - f3 * f3[1]
+    u /= np.linalg.norm(u)
+    g.V = g.V @ np.array([np.cross(f3, u), f3, u]) + np.asarray(c)
+    a0, b0, c0 = (g.V[g.F[:, i]] - c for i in range(3))
+    if np.einsum('ij,ij->i', a0, np.cross(b0, c0)).sum() < 0:
+        g.F = g.F[:, ::-1]
+    return g
+
+
 def shoe(main, dark, swoosh=True, sole='#ffffff'):
     """Sneaker for a leg whose ankle is at y = -.93; the sole touches y = -1.38."""
     def ring(z, w, y0, y1, p=2.6, k=14):
@@ -128,7 +150,7 @@ def shark():
     parts = [skin, fins]
     for up in (True, False):
         gum = [at(a, .9 - (.16 * math.exp(-(a / .34) ** 2) if up else 0), up, -.01) for a in np.linspace(-1.75, 1.75, 21)]
-        parts.append(tube('#c9566b', gum, [.03] + [.06] * 19 + [.03], 6, 24))
+        parts.append(tube('#a8454f', gum, [.03] + [.06] * 19 + [.03], 6, 24))
         for row, (n, f, size) in enumerate(((11, .9, 1), (9, .8, .72))):
             for i in range(-n, n + 1):
                 a = i * 1.66 / n
@@ -136,16 +158,15 @@ def shark():
                 h = (.25 if up else .21) * size * (1 - .4 * abs(i) / n) * (1.12 if i % 2 else .92)
                 tip = p + rot @ np.array([-math.sin(a) * .06, -h if up else h, -math.cos(a) * .06])
                 parts.append(tooth(p, tip, rot @ np.array([math.cos(a), 0, -math.sin(a)]), .068 * size))
-    tongue = tube('#ee7f90', [(0, -.6, 1.15), (0, -.6, 1.7), (0, -.62, 2.2), (0, -.68, 2.55)], [.3, .33, .3, .2], 14, 14, squash=(1, .34))
-    tongue.mix('#c95a70', smooth(.05, 0, np.abs(tongue.V[:, 0])) * (tongue.V[:, 1] > -.56))
+    tongue = tube('#b9626c', [(0, -.6, 1.15), (0, -.6, 1.7), (0, -.62, 2.2), (0, -.68, 2.55)], [.3, .33, .3, .2], 14, 14, squash=(1, .34))
+    tongue.mix('#8e3f4c', smooth(.05, 0, np.abs(tongue.V[:, 0])) * (tongue.V[:, 1] > -.56))
     parts.append(tongue)
     for k in (-1, 1):
         e = np.array([k * .75, .36, 1.8])
         d = np.array([k * .86, .06, .42])
         d /= np.linalg.norm(d)
-        look = (-.06, k * 1.1, 0)
-        parts += [ell('#1a1c1f', e, (.15, .15, .15), seg=16, rows=12), ell('#c58a2c', e + d * .085, (.092, .096, .075), look, 16, 8), ell('#07090b', e + d * .118, (.03, .078, .05), look, 10, 8), ell('#ffffff', e + d * .16 + np.array([0, .045, .02]), (.017, .019, .017), seg=7, rows=5)]
-        lid = ell(('T2', .75), (0, 0, 0), (.175, .175, .175), seg=16, rows=12)
+        parts += [eyeball(e, d, .152), ell('#ffffff', e + d * .146 + np.array([0, .04, .015]), (.009, .01, .009), seg=7, rows=5)]
+        lid = ell(('T2', .75), (0, 0, 0), (.172, .172, .172), seg=30, rows=22)
         lid.F = lid.F[(lid.V[lid.F].mean(1) @ np.array([0, .95, -.3])) > .06]
         parts.append(lid.tf(e, (.15, k * .5, k * .3)))
         g = join(machine_gun()).tf((k * 1.22, .06, .42), s=(k, 1, 1))
