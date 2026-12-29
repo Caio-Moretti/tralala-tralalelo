@@ -421,7 +421,7 @@ groundM.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.uniforms.wallT={val
  .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=sGl;').replace('#include <normal_fragment_maps>',BUMP('.0055'))
  .replace('#include <dithering_fragment>',`{vec3 v=normalize(vViewPosition),R=inverseTransformDirection(reflect(-v,normal),viewMatrix);vec3 fl=normalize(mix(normal,normalize(viewMatrix[1].xyz),.55+.35*wet));R=inverseTransformDirection(reflect(-v,fl),viewMatrix);float F=pow(1.-max(dot(v,fl),0.),3.);vec3 e=mix(vec3(.66,.6,.55),vec3(.33,.39,.43),smoothstep(.02,.5,R.y));float far1=length(vViewPosition);e=mix(e,textureCube(E,normalize(R+vec3(0.,.02,0.)),mix(1.2,3.2,1.-wet)).rgb*1.12,eOn);gl_FragColor.rgb=mix(gl_FragColor.rgb,e,wet*(.06+.86*F)*smoothstep(130.,40.,far1));}
 #include <dithering_fragment>`)};ground.rotation.x=-Math.PI/2;ground.castShadow=false;scene.add(ground);
-// upper floors, 12 m by 13 m per tile: the same bricks or plaster, stone frames, dirty glass, boards, rain marks and ivy
+// upper floors, 12 m by 13 m per tile: the same bricks or plaster, stone frames, dirty glass, boards and rain marks
 const facades=[['#c39178','#7b5145',1],['#93a8a5','#566b69',0],['#d0b795','#8c7355',0],['#a1786a','#5f463d',1]].map(([a,d,isB])=>new(matchMedia('(pointer:coarse)').matches?T.MeshLambertMaterial:T.MeshPhongMaterial)({map:tex(small?512:1024,small?512:1024,(c,W)=>{
  const w=512;c.scale(W/w,W/w);c.fillStyle=a;c.fillRect(0,0,w,w);const lay=(img,al=1)=>{c.save();c.globalCompositeOperation='multiply';c.globalAlpha=al;for(let y=0;y<4;y++)for(let x=0;x<4;x++)c.drawImage(img,x*128,y*128,128,128);c.restore()};
  if(isB)lay(brickC,.95);else{lay(plasterC,.9);for(let i=0;i<9;i++){const x=rnd(0,w),y=rnd(0,w);c.save();c.beginPath();for(let k=0;k<=14;k++){const q=k/14*TAU,R=rnd(.55,1);c.lineTo(x+Math.cos(q)*R*rnd(24,46),y+Math.sin(q)*R*rnd(12,30))}c.closePath();c.fillStyle='#5d4a40';c.fill();c.clip();c.fillStyle='#a56b55';c.fillRect(0,1.5,w,w);lay(brickC,.95);c.restore()}}
@@ -438,7 +438,6 @@ const facades=[['#c39178','#7b5145',1],['#93a8a5','#566b69',0],['#d0b795','#8c73
     c.restore();c.fillStyle=d;c.fillRect(X+32,Y,4,76);c.fillRect(X,Y+26,68,3)}
    fall(X,Y,68,13,.7);const e=c.createLinearGradient(X,0,X+9,0);e.addColorStop(0,'#0a0c0daa');e.addColorStop(1,'#0a0c0d00');c.fillStyle=e;c.fillRect(X,Y,9,76);
    c.fillStyle='#cfc4ae';c.fillRect(X-12,Y+78,92,8);c.fillStyle='#e5dbc8';c.fillRect(X-12,Y+78,92,2);fall(X-12,Y+86,92,8,.6);for(let k=0;k<9;k++)fall(X-10+rnd(0,86),Y+86,rnd(1,5),rnd(10,34),rnd(.2,.45))}}
- for(let i=0;i<7;i++){let x=rnd(0,w),y=0;const n=rnd(10,46);for(let k=0;k<n;k++){for(let m=0;m<4;m++){c.fillStyle=['#3f5834','#56743f','#6f8d52','#2f4428'][(k+m)%4];c.beginPath();c.ellipse(x+rnd(-13,13),y+rnd(-5,5),rnd(2.5,6),rnd(2,4),rnd(0,3),0,TAU);c.fill()}y+=8;x+=rnd(-4,4)}}
 })}));
 for(const m of facades){if(m.isMeshPhongMaterial){m.shininess=12;m.specular.set('#14171a')}m.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');
  q.fragmentShader='varying vec3 vWp;'+ENV+NOISE+'\n'+q.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
