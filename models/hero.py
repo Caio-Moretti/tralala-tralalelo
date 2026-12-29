@@ -389,7 +389,10 @@ def build():
     # the light body keeps its eyes and mouth: only the clothes are simplified, the head is built again with fewer triangles
     model('_clothes', b, .6, .18, others=h)
     simpler('_clothes', '_light', 5000)
-    MODELS['herobody2'] = join([MODELS['_light'], model('_head', small(head(True)), .6, .18, others=b)])
+    h2 = small(head(True))
+    MODELS['herobody2'] = join([MODELS['_light'], model('_head', h2, .6, .18, others=b)])
+    import skins
+    skins.build_extra(small(head(True)))
     print('herobody2 ', len(MODELS['herobody2'].F), 'tris', flush=True)
     for n in ('_clothes', '_light', '_head'):
         del MODELS[n]
