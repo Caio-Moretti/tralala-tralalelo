@@ -312,3 +312,6 @@ def build():
     model('mask', small(fit(mask(), .58, -.05).tf((0, 0, .022))), .5, .1, others=h)
     model('pants', pants(), .5, .2)
     model('boot', boot(), .55, .2)
+    # the bandits' distant version: dozens of them stand in the fort at once
+    for n, tris in (('herobody', 2600), ('herocap', 260), ('heroarms', 900), ('herothigh', 260), ('heroshin', 420), ('vest', 520), ('mask', 620), ('boot', 260)):
+        simpler(n, n + 'far', tris)
