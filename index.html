@@ -144,7 +144,7 @@ body:not(.playing) .hud,body:not(.playing) #touch{visibility:hidden}
 <p id="neterr" role="alert"></p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="models.js?v=20"></script>
+<script src="models.js?v=21"></script>
 <script>
 if(!window.THREE){document.getElementById('sub').textContent='Não consegui carregar o 3D. Confira a internet e recarregue a página.';document.getElementById('go').hidden=true}
 else{
@@ -196,7 +196,7 @@ float sH=0.,sGl=1.;`,
 // tilt the surface by the height sH (metres = amount) that the paint step left behind
 BUMP=a=>`#include <normal_fragment_maps>
  {vec3 e=-vViewPosition,sx=dFdx(e),sy=dFdy(e),r1=cross(sy,normal),r2=cross(normal,sx);float d=dot(sx,r1);vec2 h=vec2(dFdx(sH),dFdy(sH))*${a};vec3 n=abs(d)*normal-sign(d)*(h.x*r1+h.y*r2);if(dot(n,n)>0.)normal=normalize(n);}`;
-const R=new T.WebGLRenderer({antialias:true});R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;$('view').append(R.domElement);
+const R=new T.WebGLRenderer({antialias:matchMedia('(pointer:coarse)').matches});R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;$('view').append(R.domElement);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.1,420);scene.fog=new T.Fog('#a79c90',30,165);
 const HEMI=.78,hemi=new T.HemisphereLight('#b9d0dc','#6b5a50',HEMI);scene.add(hemi);
 const sun=new T.DirectionalLight('#ffcf98',2.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0008;sun.shadow.normalBias=.05;
@@ -291,11 +291,20 @@ else{vec3 gn=abs(normalize(cross(dFdx(vWp),dFdy(vWp))));vec2 uv=gn.y>.6?vWp.xz:g
 cityMat.onBeforeCompile=q=>{Object.assign(q.uniforms,holeU,{wallT:{value:wallT}});q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');q.fragmentShader='float sH=0.,wD=0.;varying vec3 vWp;uniform sampler2D wallT;uniform vec3 hA['+HOLES+'];uniform vec3 hB['+HOLES+'];uniform vec3 hO['+HOLES+'];uniform int hN;\n'+q.fragmentShader.replace('void main() {','void main() {\nwD=length(vWp-cameraPosition);for(int i=0;i<'+HOLES+';i++){if(i>=hN)break;vec3 o=hO[i]*step(hA[i].y+.6,vWp.y);if(all(greaterThan(vWp,hA[i]+min(o,0.)))&&all(lessThan(vWp,hB[i]+max(o,0.))))discard;}').replace('#include <color_fragment>','#include <color_fragment>\n'+WALL).replace('#include <normal_fragment_maps>',BUMP('.035'))};
 const part=(geo,color,p=[0,0,0],r=[0,0,0],s=[1,1,1])=>({geo,color,m:new T.Matrix4().compose(V(...p),new T.Quaternion().setFromEuler(new T.Euler(...r)),V(...s))});
 function bake(list){
- const P=[],N=[],C=[],c=new T.Color();
- for(const q of list){const g=(q.geo.index?q.geo.toNonIndexed():q.geo.clone()).applyMatrix4(q.m),own=q.color?0:g.attributes.color.array;if(!own)c.set(q.color);
-  const a=g.attributes.position.array,n=g.attributes.normal.array;for(let i=0;i<a.length;i++){P.push(a[i]);N.push(n[i])}for(let i=0;i<a.length;i+=3)own?C.push(own[i],own[i+1],own[i+2]):C.push(c.r,c.g,c.b)}
- const g=new T.BufferGeometry();for(const[k,v]of[['position',P],['normal',N],['color',C]])g.setAttribute(k,new T.Float32BufferAttribute(v,3));return g;
+ let n=0,k=0;for(const q of list){n+=q.geo.attributes.position.count;k+=q.geo.index?q.geo.index.count:q.geo.attributes.position.count}
+ const P=new Float32Array(n*3),N=new Float32Array(n*3),C=new Float32Array(n*3),I=new Uint32Array(k),c=new T.Color();let v=0,w=0;
+ for(const q of list){const x=q.geo.index?q.geo.index.array:null,g=q.geo.clone().applyMatrix4(q.m),m=g.attributes.position.count,own=q.color?0:g.attributes.color.array;
+  P.set(g.attributes.position.array,v*3);N.set(g.attributes.normal.array,v*3);if(own)C.set(own,v*3);else{c.set(q.color);for(let i=v*3;i<(v+m)*3;i+=3){C[i]=c.r;C[i+1]=c.g;C[i+2]=c.b}}
+  if(x)for(let i=0;i<x.length;i++)I[w++]=x[i]+v;else for(let i=0;i<m;i++)I[w++]=i+v;v+=m}
+ const g=new T.BufferGeometry();for(const[a,b]of[['position',P],['normal',N],['color',C]])g.setAttribute(a,new T.BufferAttribute(b,3));g.setIndex(new T.BufferAttribute(I,1));return g;
 }
+// what stands in the street of one block: as it is, with light models for far away, and the same without the small things for one almost
+// lost in the fog. The last two share their data, small things at the end. Normals take a third of the room
+const TINY=/^(grass|rubble|aircon|hydrant|barrel|balcony)/;
+function street(list){
+ const thin=g=>{const a=g.attributes.normal.array,n=a.length/3,b=new Int8Array(n*4);for(let i=0;i<n;i++)for(let k=0;k<3;k++)b[i*4+k]=Math.round(a[i*3+k]*127);g.setAttribute('normal',new T.BufferAttribute(b,4,true));return g};
+ const light=q=>{const s=q.geo.src;return s&&MODELS.at[s[0]+'2']?{...q,geo:model(s[0]+'2',...s[1])}:q},tiny=q=>!!q.geo.src&&TINY.test(q.geo.src[0]),big=list.filter(q=>!tiny(q)).map(light),far=thin(bake([...big,...list.filter(tiny).map(light)])),fog=new T.BufferGeometry();
+ for(const k in far.attributes)fog.setAttribute(k,far.attributes[k]);fog.setIndex(far.index);fog.setDrawRange(0,big.reduce((n,q)=>n+(q.geo.index||q.geo.attributes.position).count,0));return[thin(bake(list)),far,fog]}
 // Car paint, chrome, lamps and dark glass mirror a made-up street: sky, a warm horizon with roofs, wet asphalt. 'gloss' says how strongly.
 // Paint also gets road dirt from the ground up and fine scratches, and dirt takes the shine away
 carM.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.vertexShader='attribute float gloss;varying float vG;varying vec3 vOp,vCw;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvG=gloss;vOp=position;vCw=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -535,18 +544,18 @@ const rim=[];{const first={};for(let i=-EDGE;i<=EDGE;i++)for(let j=-EDGE;j<=EDGE
  if(wall)for(const e of[-5.5,5.5])for(const f of[-3,0,3]){const k=wall>50,s=Math.sign(k?j:i)*(HALF+1.3),q=(k?x:z)+e+f;deco.push(mo('jersey',k?[q,0,s]:[s,0,q],[0,(k?0:Math.PI/2)+rnd(-.05,.05),0],1,e>0?'#d9582f':'#c9bfae'))}}}
 // scenery block by block, so what is off screen or lost in the fog is skipped
 {const zones={},made={},still=(m,x,z)=>{m.at=V(x,0,z);m.updateMatrix();m.matrixAutoUpdate=false;scene.add(m);far3.push(m);return m};
- for(const q of deco){const e=q.m.elements,k=hk(e[12],e[14]);(zones[k]=zones[k]||[]).push(q)}for(const k in zones){const i=Math.round(k/1000);made[k]=still(mesh(bake(zones[k]),cityMat),i*BK,(k-i*1000)*BK)}deco.length=0;
+ for(const q of deco){const e=q.m.elements,k=hk(e[12],e[14]);(zones[k]=zones[k]||[]).push(q)}for(const k in zones){const i=Math.round(k/1000);const L=street(zones[k]),m=made[k]=still(mesh(L[0],cityMat),i*BK,(k-i*1000)*BK);m.lod=L}deco.length=0;
  const solids={};for(const q of boxes)if(!q.kids){const k=hk((q.x0+q.x1)/2,(q.z0+q.z1)/2);(solids[k]=solids[k]||[]).push(q)}
  deco.push=()=>0;for(const[i,j,a,b]of[...copies,...rim]){const k=a*1000+b,x=(i-a)*BK,z=(j-b)*BK,like=MADE[k],out=Math.max(Math.abs(i),Math.abs(j))>BLOCKS;if(like)building(i*BK,j*BK,out?17:12,out?17:12,0,!out,like);
-  if(made[k]){const m=mesh(made[k].geometry,cityMat);m.position.set(x,0,z);still(m,i*BK,j*BK)}for(const q of solids[k]||[])boxes.push({...q,x0:q.x0+x,x1:q.x1+x,z0:q.z0+z,z1:q.z1+z})}delete deco.push}
+  if(made[k]){const m=mesh(made[k].geometry,cityMat);m.position.set(x,0,z);still(m,i*BK,j*BK).lod=made[k].lod}for(const q of solids[k]||[])boxes.push({...q,x0:q.x0+x,x1:q.x1+x,z0:q.z0+z,z1:q.z1+z})}delete deco.push}
 scene.add(new T.Mesh(bake(lamps),new T.MeshBasicMaterial({color:'#ffe9bd'})));
 // furniture: one instanced mesh per piece, filled with what stands near the camera; scenery hidden by the fog is not drawn
-const rooms=[],homeM=newMat(22,.15,'gear');for(const n in fit){const near=small?26:46,q=new T.InstancedMesh(model(n),small?new T.MeshLambertMaterial({vertexColors:true}):homeM,Math.min(fit[n].length,small?60:170));q.receiveShadow=true;q.frustumCulled=false;q.instanceColor=new T.InstancedBufferAttribute(new Float32Array(q.instanceMatrix.count*3),3);q.count=0;scene.add(q);rooms.push({q,near,list:fit[n]})}
+const rooms=[],homeM=newMat(22,.15,'gear');for(const n in fit){const near=small?26:38,q=new T.InstancedMesh(model(n),small?new T.MeshLambertMaterial({vertexColors:true}):homeM,Math.min(fit[n].length,small?60:170));q.receiveShadow=true;q.frustumCulled=false;q.instanceColor=new T.InstancedBufferAttribute(new Float32Array(q.instanceMatrix.count*3),3);q.count=0;scene.add(q);rooms.push({q,near,list:fit[n]})}
 let cover=[],lastHide=false;
 let roomT=0;const roomO=new T.Object3D(),roomC=new T.Color();
 function furnish(dt){if((roomT-=dt)>0)return;roomT=.4;const c=cam.position;
  for(const{q,near,list,late}of rooms){let n=0;if(!late||lastHide)for(const k of list)if(n<q.instanceMatrix.count&&Math.abs(k.x-c.x)<near&&Math.abs(k.z-c.z)<near){roomO.position.copy(k.p);roomO.rotation.set(0,k.a,0);roomO.updateMatrix();q.setMatrixAt(n,roomO.matrix);q.setColorAt(n++,roomC.set(k.tone))}q.count=n;q.instanceMatrix.needsUpdate=q.instanceColor.needsUpdate=true}
- const D=small?130:190;for(const m of far3){const p=m.at||m.position;m.visible=Math.abs(p.x-c.x)<D&&Math.abs(p.z-c.z)<D}
+ const D=small?130:190;for(const m of far3){const p=m.at||m.position;const l=Math.hypot(p.x-c.x,p.z-c.z);m.visible=l<D;if(m.lod&&l<D){const z=l*cam.fov/62;m.geometry=m.lod[z<62?0:z<125?1:2]}}
  let n=0;const G=small?50:75,A=glassI.instanceMatrix;for(const h of houses)if(Math.abs(h.x0+6-c.x)<G&&Math.abs(h.z0+6-c.z)<G)for(const k of h.panes)if(!k.gone&&n<A.count)glassI.setMatrixAt(n++,glassM.makeScale(k.x1-k.x0,k.y1-k.y0,k.z1-k.z0).setPosition((k.x0+k.x1)/2,(k.y0+k.y1)/2,(k.z0+k.z1)/2));glassI.count=n;A.needsUpdate=true}
 // window panes are instances too: a broken one is left out
 const paneM=new T.MeshPhongMaterial({color:'#9fc4cc',transparent:true,opacity:.2,shininess:120,specular:'#ffffff',depthWrite:false});
@@ -587,9 +596,9 @@ function sharkModel(kind,plain){
  if(kind==='sky')g.wings=[-1,1].map(e=>{const w=new T.Group();w.position.set(e*.75,.5,.1);w.add(mesh(wingG[e],m));g.add(w);return w});
  if(kind==='boss'&&plain)g.add(mesh(model('bosskit'),m));else if(kind==='boss'){
   // the "million" machine guns: rows along the back, plus two spinning rings
-  const many=new T.InstancedMesh(model('minigun'),mat,120),d=new T.Object3D();let n=0;
+  const many=new T.InstancedMesh(model('minigun2'),mat,120),d=new T.Object3D();let n=0;
   for(let r=0;r<8;r++)for(let k=0;k<15;k++){const a=-.35+k/14*3.84,z=-1.75+r*.31,rad=Math.sqrt(Math.max(0,1-(z/2.6)**2))*.98;d.position.set(Math.cos(a)*rad,Math.sin(a)*rad,z);d.rotation.set(-Math.sin(a)*.6,Math.cos(a)*.6,0);d.scale.setScalar(.3);d.updateMatrix();many.setMatrixAt(n++,d.matrix)}
-  many.castShadow=true;g.add(many,mesh(model('bosskit'),m));g.rings=[-.5,.9].map(z=>{const r=mesh(model('gunring'),m);r.position.z=z;g.add(r);return r});
+  many.castShadow=true;g.add(many,mesh(model('bosskit'),m));g.rings=[-.5,.9].map(z=>{const r=mesh(model('gunring2'),m);r.position.z=z;g.add(r);return r});
  }
  g.body=body;g.legs=legs;g.glow=glow;g.m=m;scene.add(g);return g;
 }
@@ -2118,7 +2127,7 @@ function play(){audio();if(touch())goFull();if(state==='menu'&&!seen&&!net.on&&w
 addEventListener('blur',()=>{if(net.on){keys.clear();fire=false}else if(state==='play')pause()});document.addEventListener('visibilitychange',()=>{if(net.on){if(document.hidden&&P.car){leaveCar();net.tp=0;netTick(0)}net.last=performance.now();send({t:'away',v:document.hidden})}else if(document.hidden){if(state==='intro')endIntro();if(state==='play')pause()}});
 $('snd').onclick=e=>{muted=!muted;try{localStorage.setItem('tubaroes-mudo',muted?'1':'0')}catch{}volume();e.currentTarget.blur()};volume();
 $('pause').onclick=()=>state==='play'&&pause();$('go').onclick=play;GUNS.forEach((w,i)=>$('gun'+i).onclick=e=>{pick(i);e.currentTarget.blur()});$('bagb').onclick=e=>{e.currentTarget.blur();openBag()};$('bagx').onclick=()=>closeSheet();
-function size(){const w=innerWidth,h=innerHeight;if(!tier)R.setPixelRatio(Math.min(matchMedia('(pointer:coarse)').matches?1.4:1.75,devicePixelRatio||1));R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?76:62;cam.updateProjectionMatrix()}
+function size(){const w=innerWidth,h=innerHeight;if(!tier)R.setPixelRatio(Math.min(1.4,devicePixelRatio||1));R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?76:62;cam.updateProjectionMatrix()}
 // ---------- the last touch on every frame, only on computers: the picture and its depth go to a texture, corners and feet get
 // contact shadows, bright things glow, edges are smoothed and the colours calm down like on film. Switched off first when the game runs slow
 const lens=(()=>{if(small||!R.capabilities.isWebGL2)return null;const V2=T.Vector2,rt=(d,f)=>{const q=new T.WebGLRenderTarget(4,4,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,stencilBuffer:false,depthBuffer:!!d});if(d){q.depthTexture=new T.DepthTexture(4,4,T.UnsignedIntType);q.depthTexture.format=T.DepthFormat}return q},main=rt(1),ao=rt(),g1=rt(),g2=rt(),quad=new T.Mesh(new T.PlaneGeometry(2,2)),sc=new T.Scene(),cm=new T.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false;sc.add(quad);
@@ -2141,7 +2150,12 @@ const lens=(()=>{if(small||!R.capabilities.isWebGL2)return null;const V2=T.Vecto
   const auto=R.shadowMap.autoUpdate,y=Math.tan(cam.fov*Math.PI/360);aoM.uniforms.k.value.set(y*cam.aspect,y);N.nz.value=cam.near;N.fz.value=cam.far;endM.uniforms.t.value=time%10;R.setRenderTarget(main);R.render(scene,cam);R.shadowMap.autoUpdate=false;run(aoM,ao);run(upM,g1);for(let i=0;i<2;i++){blM.uniforms.A.value=g1.texture;blM.uniforms.d.value.set(4/W*(1+i),0);run(blM,g2);blM.uniforms.A.value=g2.texture;blM.uniforms.d.value.set(0,4/H*(1+i));run(blM,g1)}run(endM,null);R.shadowMap.autoUpdate=auto}}})();
 let prev=0,slow=0,tier=0;addEventListener('resize',size);size();
 
-function frame(t){const gap=t-prev;if(state==='play'&&gap<250){slow=slow*.98+gap*.02;if(slow>27&&lens?.on){lens.on=false;slow=16}else if(slow>27&&tier<3){tier++;slow=16;if(tier<3)R.setPixelRatio(Math.max(.7,R.getPixelRatio()*.75));else sun.castShadow=false}}const dt=Math.min(.04,(t-prev)/1000||0);prev=t;requestAnimationFrame(frame);tick(dt)}
+// The game gives up sharpness, then the film look, then shadows, one step at a time, as soon as it falls below about 48 frames a second
+// (36 for the harsher steps). It stops when three steps in a row brought nothing: then the picture is not what holds it back
+const EZ={hold:3,last:0,idle:0};
+function ease(gap){slow=slow*.97+Math.min(gap,60)*.03;if((EZ.hold-=gap/1000)>0||tier>4||slow<(tier<2?21:28))return;EZ.idle=EZ.last&&slow>EZ.last*.95?EZ.idle+1:0;if(EZ.idle>2)return;EZ.last=slow;tier++;EZ.hold=1.5;
+ if(tier===2&&lens)lens.on=false;else if(tier===5)sun.castShadow=false;else R.setPixelRatio(Math.max(.6,R.getPixelRatio()*.82))}
+function frame(t){const gap=t-prev;if(state==='play'&&gap<250)ease(gap);const dt=Math.min(.04,(t-prev)/1000||0);prev=t;requestAnimationFrame(frame);tick(dt)}
 function tick(dt){
  if(state==='intro')cine(dt);
  if(state==='play')step(dt);if(state!=='pause'&&!frozen())animate(dt);
@@ -2154,7 +2168,7 @@ function boot(d){
  P.ammo=GUNS.map(w=>({m:w.mag,r:w.res}));if(d?.own){P.own=OWN().map((v,i)=>d.own[i]||v);const o=P.own.map((v,i)=>v&&i!==HAND?i:-1).filter(i=>i>=0).slice(0,3);if(o.length){P.slots=o;P.gun=o[0]}}if(d?.gear)P.gear=d.gear;dress();P.p.set(2.5,0,9.3);yaw=-.35;pitch=.1;
  [['normal',3.9,5.3,2],['fast',.3,5.2,-1],['tank',9,8.5,-9],['z0',.6,0,4.5],['z1',5.8,0,3],['z2',3.4,0,-1],['z1',-1.5,0,-3]].forEach(([k,x,y,z],i)=>{const s=shark(k,x,z,y);s.face=.2;});
  $('go').disabled=false;if($('go').textContent==='Carregando...')$('go').textContent='Jogar';requestAnimationFrame(frame)}
-window.game={wd,BK,MD,PZ,gang,FORT,GANG,HOMEF,inFort,lens,climb,levelIn,floorOf,houseAt,sixSeven,get ac(){return ac},get master(){return master},nooks,cover,tuck,hideIn,comeOut,seek,inSight,get spot(){return glare},crewHurt,crewFull,doorS,envU,T,get pip(){return pip},roofed,flung,climbAt,windowAhead,knock,bite,lie,get shells(){return shells},get stuck(){return stuck},ram,dan,through,stomped,waveSize,pools,vault,get holes(){return holes},openWall,mendWalls,batter,wallAt,rayBox,face,doors,D,den,placeAct,placeOf,atGate,trap3,trail:()=>trail,fah,crewB,setSkin,get skin(){return SK},SHOTS,get film(){return film},tick,net,mates,startAll,ouch,get s(){return{state,wave,sharks,todo,P,bullets,boss,kills,rings,items,bars,nades,falling,rest,cam,info:R.info.render}},begin,look:(a,c)=>{yaw=a;pitch=c},set fire(v){fire=v},hurt,play,spawn,barrier,grenade,heal,pick,shoot,punch,useCar,bang,setOff,shotCar,hurtCar,get loosew(){return loosew},RIDES,cars,panes,loot:()=>loot,sees,field,climb,get shards(){return{loose:loose.length,down:shardI.count}},boxes,houses,launch,shatter,toot,lureFor,get lures(){return lures},get gas(){return gas},cam,roofed,set aim(v){P.aim=v},keys,scene,R,M,UPS,retune,gainXp,openBag,closeSheet,get sheet(){return sheet},cycle,ignite,burnAt,get fx(){return{brass,booms,smokes,crocs,burns,alight,flames}}};
+window.game={ease,sun,get tier(){return tier},wd,BK,MD,PZ,gang,FORT,GANG,HOMEF,inFort,lens,climb,levelIn,floorOf,houseAt,sixSeven,get ac(){return ac},get master(){return master},nooks,cover,tuck,hideIn,comeOut,seek,inSight,get spot(){return glare},crewHurt,crewFull,doorS,envU,T,get pip(){return pip},roofed,flung,climbAt,windowAhead,knock,bite,lie,get shells(){return shells},get stuck(){return stuck},ram,dan,through,stomped,waveSize,pools,vault,get holes(){return holes},openWall,mendWalls,batter,wallAt,rayBox,face,doors,D,den,placeAct,placeOf,atGate,trap3,trail:()=>trail,fah,crewB,setSkin,get skin(){return SK},SHOTS,get film(){return film},tick,net,mates,startAll,ouch,get s(){return{state,wave,sharks,todo,P,bullets,boss,kills,rings,items,bars,nades,falling,rest,cam,info:R.info.render}},begin,look:(a,c)=>{yaw=a;pitch=c},set fire(v){fire=v},hurt,play,spawn,barrier,grenade,heal,pick,shoot,punch,useCar,bang,setOff,shotCar,hurtCar,get loosew(){return loosew},RIDES,cars,panes,loot:()=>loot,sees,field,climb,get shards(){return{loose:loose.length,down:shardI.count}},boxes,houses,launch,shatter,toot,lureFor,get lures(){return lures},get gas(){return gas},cam,roofed,set aim(v){P.aim=v},keys,scene,R,M,UPS,retune,gainXp,openBag,closeSheet,get sheet(){return sheet},cycle,ignite,burnAt,get fx(){return{brass,booms,smokes,crocs,burns,alight,flames}}};
 ready();const hot=window.claude?.hot;hot?.snapshot?.(()=>state==='won'?{}:{wave,kills,own:P.own,gear:P.gear});hot?.ready?hot.ready(boot):boot(hot?.data??{});
 }
 </script>

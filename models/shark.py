@@ -195,6 +195,7 @@ def build():
     simpler('shark', 'shark2', 3600)
     simpler('sharkleg', 'sharkleg2', 620)
     model('minigun', join(machine_gun(False)), .5, .3)
+    simpler('minigun', 'minigun2', 260)
     # giant boss: crown, gun rings, rocket pods, gold chain
     GOLD, RED = '#f4bd3f', '#e8384f'
     crown = [lathe(GOLD, [(.5, -.12), (.54, -.12), (.55, -.06), (.52, -.03), (.52, .1), (.545, .13), (.52, .16), (.46, .16), (.46, -.12), (.5, -.12)], 28)]
@@ -221,3 +222,4 @@ def build():
         c = np.array([math.cos(a) * 1.75, math.sin(a) * 1.75, 0])
         ring += [join(machine_gun(False)).tf(c, (0, 0, a - math.pi / 2), .42), cyl(GOLD, (math.cos(a + .22) * 1.72, math.sin(a + .22) * 1.72, 0), (.075, .05, .075), (math.pi / 2, 0, 0), 8)]
     model('gunring', ring, .45, .3)
+    simpler('gunring', 'gunring2', 5200)
