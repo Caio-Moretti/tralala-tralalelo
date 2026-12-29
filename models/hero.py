@@ -6,6 +6,12 @@ SKIN, HAIR = '#ecb890', '#5a3a24'
 # tints: T1 shirt, T2 dark shirt, T3 cap, T4 dark cap
 
 
+def mark(g, k):
+    """Paint slot 5 is skin and 6 is hair: the colour stays fixed, but the game can multiply it (index.html model())."""
+    g.K[g.W < .01] = k
+    return g
+
+
 def hand(c, fwd=(0, 0, 1), k=1, col=SKIN):
     c = np.array(c, float)
     p = [ell(col, c, (.085, .075, .1), seg=12, rows=8)]
@@ -49,7 +55,7 @@ def body():
     straps = [tube('#234b57', [(k * .19, 1.42, -.22), (k * .2, 1.475, -.02), (k * .21, 1.36, .19), (k * .225, 1.14, .25), (k * .25, .94, .17), (k * .24, .9, -.16)], [.043] * 6, 10, 26, squash=(1.0, .2)) for k in (-1, 1)]
     for q in straps:
         q.V[:, 2] *= .9
-    return [torso, collar, neck, pack, straps]
+    return [torso, collar, mark(neck, 5), pack, straps]
 
 
 def head(lite=False):
@@ -75,11 +81,12 @@ def head(lite=False):
     hd.mix('#6d332c', np.exp(-((y - line) / .0017) ** 2) * (ax < .044) * (z > .1) * .85)
     hd.mix('#4a241d', b(ax, y, .0125, 1.6925, .0062, .0036) * (z > .15) * .95)                 # nostrils
     hd.mix('#8a6248', np.exp(-((y - 1.8175 - .0125 * np.sin(np.minimum(1, np.clip((ax - .024) / .083, 0, 1) * 1.18) * math.pi * .62) + .016 * np.clip((ax - .024) / .083 - .6, 0, 1)) / (.0085 - .04 * np.clip(ax - .024, 0, .1))) ** 2) * smooth(.016, .03, ax) * smooth(.118, .1, ax) * front * .6)
+    mark(hd, 5)
     parts = [hd]
     ez = face.eye_z()
     r = face.R
     for k in (-1, 1):
-        parts.append(face.ear(k, SKIN, 420 if lite else 1500))
+        parts.append(mark(face.ear(k, SKIN, 420 if lite else 1500), 5))
         white = ell('#e6ddd4', (k * face.EYE[0], face.EYE[1], ez), (r, r, r), seg=36, rows=26)
         m = white.V[white.F].mean(1)
         white.F = white.F[(m[:, 2] > ez) & (face.almond(m[:, 0], m[:, 1], k) < .001)]       # only what the lids can show
@@ -89,7 +96,7 @@ def head(lite=False):
         parts += [ell('#2b1c12', look + (0, 0, r - .0052), (.0126, .0126, .0062), seg=18, rows=10), ell('#5b3d25', look + (0, 0, r - .0046), (.0108, .0108, .0062), seg=18, rows=10), ell('#080606', look + (0, 0, r - .0033), (.0052, .0052, .0056), seg=12, rows=8), ell('#ffffff', look + (.0038, .0042, r + .0012), (.0019, .0019, .0012), seg=6, rows=4)]
         parts.append(ell('#c98476', e + (-k * .0245, -.001, .0135), (.0042, .0038, .004), seg=8, rows=6))
         parts.append(tube('#2a1a13', face.lidline(k, True, out=.0008), [.0012] + [.0024] * 11 + [.0015], 6, 26))
-        parts.append(tube('#b57b66', face.lidline(k, False, out=.0002), [.0011] + [.0015] * 11 + [.0011], 5, 22))
+        parts.append(mark(tube('#b57b66', face.lidline(k, False, out=.0002), [.0011] + [.0015] * 11 + [.0011], 5, 22), 5))
         rng = random.Random(5 + k)
         for i in range(44 if lite else 130):                                                                 # eyebrow, hair by hair
             u = rng.random()
@@ -97,13 +104,13 @@ def head(lite=False):
             bx, by = .024 + u * .083, 1.8175 + .0125 * math.sin(min(1, u * 1.18) * math.pi * .62) - .016 * max(0, u - .6) + rng.uniform(-1, 1) * thick
             dx, dy = .0125, (.0095 * (1 - u) ** 1.5 - .0045 * u) + rng.uniform(-.0015, .0015)
             p = [(k * (bx + dx * t), by + dy * t) for t in (0, .5, 1)]
-            parts.append(tube(rng.choice(('#7a563a', '#6a4a31', '#5a3d28')), [(q[0], q[1], z_at(*q) + .0006 + .0012 * (i_ == 1)) for i_, q in enumerate(p)], [.0011, .0015, .0005] if lite else [.0007, .0009, .0003], 3, 3, round_ends=False))
+            parts.append(mark(tube(rng.choice(('#7a563a', '#6a4a31', '#5a3d28')), [(q[0], q[1], z_at(*q) + .0006 + .0012 * (i_ == 1)) for i_, q in enumerate(p)], [.0011, .0015, .0005] if lite else [.0007, .0009, .0003], 3, 3, round_ends=False), 6))
     hair = blend([ell(HAIR, (0, 1.86, -.045), (.174, .172, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .15, 1.745, -.06 - math.cos(a) * .128), (.03, .06, .036)) for a in np.linspace(-1.3, 1.3, 11)], *[tube(HAIR, [(k * .16, 1.85, .03), (k * .157, 1.785, .034), (k * .149, 1.725, .032)], [.02, .012, .004], 8, 8, squash=(.6, 1)) for k in (-1, 1)]], .0105, 1300 if lite else 3000, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
     t = np.arctan2(hair.V[:, 0], hair.V[:, 2] + .05)
     lock = np.sin(t * 46 + hair.V[:, 1] * 34 + 2 * np.sin(hair.V[:, 1] * 23))
     hair.V += hair.normals() * (.0022 * lock)[:, None]
     hair.mix('#7a5638', smooth(.2, 1, lock) * .45).mix('#2c1a10', smooth(-.1, -1, lock) * .6)
-    parts.append(hair)
+    parts.append(mark(hair, 6))
     return parts
 
 
@@ -172,7 +179,7 @@ def arms():
         P = [np.array(q) for q in pts]
         to = lambda t: tuple(P[2] + (P[3] - P[2]) * t)
         end = .74 if o < 0 else .82
-        out.append(tube(SKIN, [to(.45), to(.75), pts[3]], [.047, .04, .033], 14, 12))
+        out.append(mark(tube(SKIN, [to(.45), to(.75), pts[3]], [.047, .04, .033], 14, 12), 5))
         up = tube('T1', [*pts[:3], to(end)], [.098, .086, .073, .049], 18, 52)
         d = np.linalg.norm(up.V - P[3], axis=1)
         e = np.linalg.norm(up.V - P[1], axis=1)
@@ -183,7 +190,7 @@ def arms():
         rib = np.sin(np.arange(len(cuff.V)) * math.tau / 3)
         hem = tube('T2', [to(end - .012), to(end + .004)], [.0535, .047], 18, 3)
         cuff.V += cuff.normals() * (.0006 * rib)[:, None]
-        out += [up, cuff, hem, make(o).tf(h)]
+        out += [up, cuff, hem, mark(make(o), 5).tf(h)]
     return out
 
 
@@ -204,7 +211,7 @@ def fists(k):
     h = blend(skin, .0065, 1500, SKIN, 1)
     h.V = (h.V - (0, -.3, 0)) * (.88, .95, .88) + (0, -.3, 0)
     h.mix('#c4836a', smooth(-.375, -.4, h.V[:, 1]) * .55)
-    return [up], [fore, h]
+    return [up], [fore, mark(h, 5)]
 
 
 KNEE, SOLE = -.73, -.8      # leg units (.62 m): hip to knee, knee to the ground
