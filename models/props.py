@@ -1,5 +1,6 @@
 from lib import *
 
+b_ = lambda c, p, s: box(c, p, s, bev=.15, seg=1)
 CONC, STEEL, DARK, GLASS = '#b9b3a6', '#8a9698', '#2b3234', '#20343d'
 
 
@@ -92,10 +93,19 @@ def barrel():
 
 
 def lamp():
+    """Old street light: fluted foot, bracket arm, glass under a hood, posters and rust."""
     P = '#3d4a4c'
-    pole = tube(P, [(0, 0, 0), (0, 2, 0), (0, 4.6, 0), (.12, 5.5, 0), (.65, 5.95, 0), (1.35, 5.98, 0)], [.1, .085, .07, .06, .055, .05], 10, 26)
+    pole = tube(P, [(0, .4, 0), (0, 2, 0), (0, 4.6, 0), (.12, 5.5, 0), (.65, 5.95, 0), (1.35, 5.98, 0)], [.085, .078, .066, .058, .052, .046], 10, 24)
     noise(pole, '#7a4a34', .4, 1.0, 1.8, .7)
-    return [pole, lathe(P, [(.0001, 0), (.27, 0), (.27, .1), (.2, .16), (.16, .42), (.12, .5), (.0001, .5)], 12), torus(P, (0, 1.1, 0), .1, .03, seg=12, k=5), box(P, (1.55, 5.95, 0), (.75, .13, .3), (0, 0, -.06), .4), box('#ffe9b8', (1.58, 5.88, 0), (.52, .04, .2), (0, 0, -.06), .3), box('#5b666a', (0, .75, .1), (.13, .26, .03), bev=.2, seg=1)]
+    foot = lathe(P, [(.0001, 0), (.27, 0), (.27, .07), (.215, .11), (.19, .16), (.17, .5), (.15, .86), (.175, .9), (.175, .95), (.1, 1.0), (.0001, 1.0)], 16)
+    noise(foot, '#7a4a34', .3, .7, 1.7, .8)
+    p = [pole, foot, b_('#22292b', (0, .5, .165), (.13, .3, .02)), ell('#9aa3a4', (.045, .5, .178), (.01,) * 3, seg=6, rows=4)]
+    p += [cyl('#59656b', (.22 * math.cos(a), .085, .22 * math.sin(a)), (.022, .035, .022), seg=6) for a in np.arange(4) * math.tau / 4 + .78]
+    p += [torus(P, (0, y, 0), .083, .016, seg=12, k=5) for y in (1.5, 4.4)] + [rod(P, (.03, 5.05, 0), (.62, 5.86, 0), .02, seg=6)]
+    # torn paper stuck round the pole
+    p += [grid([[(.086 * math.sin(a), y + .02 * math.sin(a * 5), .086 * math.cos(a)) for a in np.linspace(c - 1, c + 1, 7)] for y in (y0, y0 + h)], k, cap=False, closed=False).tf() for c, y0, h, k in ((.2, 1.62, .34, '#d8cfb8'), (2.2, 1.7, .26, '#b9a58a'))]
+    hood = plate('#4a5659', [(-.42, -.02), (-.38, .07), (.1, .1), (.42, .05), (.46, -.02)], .3, .03, r=(0, math.pi / 2, 0)).tf((1.62, 5.96, 0))
+    return p + [hood, box('#ffe9b8', (1.6, 5.925, 0), (.6, .05, .2), (0, 0, 0), .45, 2), torus('#2b3234', (1.6, 5.94, 0), .1, .01, seg=8, k=4)]
 
 
 def fountain():
@@ -220,9 +230,15 @@ def tank():
 
 
 def aircon():
-    p = [box('#b5b8b2', (0, .55, 0), (1.5, 1.0, 1.1), bev=.1), torus(DARK, (0, 1.07, 0), .38, .04, seg=18, k=5), cyl('#3a4446', (0, 1.05, 0), (.36, .03, .36), seg=16)]
-    p += [box('#8a9698', (0, 1.08, 0), (.68, .02, .09), (0, a, 0), .1, 1) for a in (0, 1.05, 2.1)] + [box('#8b908b', (0, .25 + i * .13, .56), (1.2, .05, .02), bev=0) for i in range(6)]
-    return p
+    """Roof unit: louvred box, fan under a wire guard, pipes and stains."""
+    c = gbox('#b5b8b2', (0, .55, 0), (1.5, .92, 1.1), .25)
+    noise(c, '#7a5a44', .35, 1.0, 1.9, .7)
+    c.mix('#6f6a5e', smooth(.6, .1, c.V[:, 1]) * .5)
+    p = [c, *[box('#59605e', (x, .05, z), (.12, .1, .3), bev=.1, seg=1) for x in (-.6, .6) for z in (-.35, .35)], cyl('#1d2325', (0, 1.015, 0), (.4, .02, .4), seg=20), torus('#8a908c', (0, 1.03, 0), .41, .03, seg=22, k=5)]
+    p += [box('#59656b', (.19 * math.cos(a), 1.03, .19 * math.sin(a)), (.34, .012, .13), (.35, -a, 0), .1, 1) for a in np.arange(4) * math.tau / 4]
+    p += [torus('#9aa3a4', (0, 1.065, 0), r, .007, seg=16, k=3) for r in (.14, .24, .34)] + [rod('#9aa3a4', (-.4 * math.cos(a), 1.065, -.4 * math.sin(a)), (.4 * math.cos(a), 1.065, .4 * math.sin(a)), .007, seg=3) for a in (0, 1.05, 2.1)]
+    p += [box('#7f8680', (0, .2 + i * .085, .56), (1.25, .055, .02), (.5, 0, 0), 0, 1) for i in range(9)]
+    return p + [tube(k, [(.76, y, -.2), (.95, y, -.2), (1.0, .06, -.25), (1.05, .04, -.8)], [.03] * 4, 6, 10) for k, y in (('#a9632f', .4), ('#2b3032', .52))]
 
 
 def balcony():
@@ -252,50 +268,97 @@ def awning():
     return p
 
 
-def tree():
-    """Dead street tree."""
-    B = '#5c473a'
+def tree(leaves=380, seg=1):
+    """Street tree that survived: forked bark trunk, limbs that split twice, thin yellowing foliage, roots lifting the kerb."""
+    B, D = '#6a5646', '#3f3128'
     rng = random.Random(4)
-    p = [tube(B, [(0, 0, 0), (.06, 1, .02), (-.05, 2.1, .06), (.1, 3.2, 0)], [.26, .19, .16, .12], 9, 16)]
-    for i in range(8):
-        a, y = i * 2.4, 1.7 + i * .2
-        L = 1.7 - i * .1
-        d = np.array([math.cos(a), .75, math.sin(a)])
-        s = np.array([0, y, 0])
-        e = s + d * L
-        mid = s + d * L * .5 + (0, -.12, 0)
-        p.append(tube(B, [s, mid, e], [.09, .055, .015], 6, 9))
-        for j in range(2):
-            q = mid + (e - mid) * (.3 + .4 * j)
-            v = np.array([rng.uniform(-1, 1), rng.uniform(.3, 1), rng.uniform(-1, 1)]) * .6
-            p.append(tube(B, [q, q + v * .5 + (0, .04, 0), q + v], [.03, .02, .006], 5, 6))
-    # roots spread over a bed of earth with a stone kerb, so it clearly grows out of the ground
+    V = lambda *q: np.array(q, float)
+    trunk = tube(B, [(0, 0, 0), (.05, .7, .02), (-.04, 1.5, .05), (.05, 2.3, .02), (.02, 2.8, 0)], [.24, .175, .155, .14, .1], 10 if seg else 7, 13 if seg else 7)
+    a = np.arctan2(trunk.V[:, 0], trunk.V[:, 2])
+    y = trunk.V[:, 1]
+    rib = np.sin(a * 6 + 1.6 * np.sin(y * 2.4)) * .6 + np.sin(a * 11 - y * 3) * .4
+    trunk.V += trunk.normals() * (.014 * rib)[:, None]
+    trunk.mix(D, smooth(.1, -.7, rib) * .75).mix('#7d8a5a', smooth(.3, 1, np.sin(a + 1)) * smooth(1.6, .2, y) * .4)
+    p, tips = [trunk], []
     for i in range(7):
-        a = i * math.tau / 7 + .3
-        d = np.array([math.cos(a), 0, math.sin(a)])
-        p.append(tube(B, [d * .08 + (0, .62, 0), d * .26 + (0, .2, 0), d * .62 + (0, .05, 0), d * .8 + (0, -.08, 0)], [.13, .12, .08, .03], 7, 9))
-    p.append(cyl('#5a4636', (0, .035, 0), (.86, .09, .86), seg=16))
-    p += [box('#b3a797', (sx * .9, .07, 0), (.14, .16, 1.94), bev=.2, seg=1) for sx in (-1, 1)]
-    p += [box('#b3a797', (0, .07, sz * .9), (1.66, .16, .14), bev=.2, seg=1) for sz in (-1, 1)]
-    p += [ell('#7f8a4e', (math.cos(a) * .6, .1, math.sin(a) * .6), (.22, .09, .16), (0, a, 0), 8, 5) for a in (.4, 2.0, 3.9)]
-    return p
+        an, h = i * 2.4, 1.75 + i * .16
+        L = 1.75 - i * .09
+        d = V(math.cos(an), .8 + .07 * i, math.sin(an))
+        s = V(0, h, 0)
+        mid, e = s + d * L * .5 + (0, -.1, 0), s + d * L
+        p.append(tube(B, [s, mid, e], [.085, .052, .018], 5 if seg else 4, 6 if seg else 4))
+        tips.append((e, .62))
+        for j in range(2):
+            q = mid + (e - mid) * (.15 + .5 * j)
+            v = V(rng.uniform(-1, 1), rng.uniform(.3, 1), rng.uniform(-1, 1)) * .75
+            if seg:
+                p.append(tube(B, [q, q + v * .5 + (0, .05, 0), q + v], [.028, .018, .006], 4, 4))
+            tips.append((q + v, .5))
+    # leaves: small folded blades in loose clumps round the branch ends, lit from outside in
+    c0, green = V(0, 3.1, 0), ('#5f7238', '#73823f', '#8a8a44', '#4d6233', '#9a8a42', '#6b7a3a')
+    LV, LF, LC = [], [], []
+    for i in range(leaves):
+        c, r = tips[i % len(tips)]
+        q = V(rng.gauss(0, 1), rng.gauss(0, .75), rng.gauss(0, 1)) * r * .55 + c
+        out = (q - c0) / max(.3, np.linalg.norm(q - c0))
+        u = V(rng.uniform(-1, 1), rng.uniform(-.8, .5), rng.uniform(-1, 1))
+        u /= np.linalg.norm(u)
+        w = np.cross(u, out + V(rng.uniform(-.6, .6), rng.uniform(-.2, .8), rng.uniform(-.6, .6)))
+        w /= max(.2, np.linalg.norm(w))
+        k = rng.uniform(.13, .22) * (1 if seg else 1.7)
+        base = len(LV)
+        LV += [q - u * k, q + w * k * .5, q + u * k, q - w * k * .5]
+        LF += [(base, base + 1, base + 2, base + 3), (base + 3, base + 2, base + 1, base)]
+        light = .62 + .5 * smooth(.2, 1.5, np.linalg.norm(q - c0)) * (.75 + .25 * out[1])
+        LC += [np.array(rgb(green[rng.randrange(6)])) * light * m for m in (.8, 1, 1.1, 1)]
+    g = Geo(LV, LF, '#ffffff')
+    g.C[:] = np.clip(np.array(LC), 0, 1)
+    for i in range(7 if seg else 4):
+        an = i * math.tau / (7 if seg else 4) + .3
+        d = V(math.cos(an), 0, math.sin(an))
+        p.append(tube(B, [d * .08 + (0, .55, 0), d * .24 + (0, .18, 0), d * .58 + (0, .07, 0), d * .84 + (0, -.06, 0)], [.12, .11, .07, .03], 6 if seg else 4, 6 if seg else 4))
+    # square bed: earth, stone kerb in four worn pieces, fallen leaves, weeds
+    p.append(cyl('#4d3d30', (0, .03, 0), (.86, .09, .86), seg=14))
+    for i in range(4):
+        k = box('#a89d8e', (0, .06, .92), (1.86 - .06 * (i % 2), .17, .15), (.03 * (i - 1.5), .02 * (1.5 - i), .015 * (i - 1.5)), .18, 1 if not seg else 2)
+        k.mix('#77705f', smooth(.08, -.02, k.V[:, 1]) * .7)
+        p.append(k.tf((0, 0, 0), (0, i * math.pi / 2, 0)))
+    if seg:
+        for i in range(26):
+            an, r, k = i * 2.4, .25 + .62 * math.sqrt(i / 26), .05 + .02 * (i % 3)
+            q = V(math.cos(an) * r, .085, math.sin(an) * r)
+            u, w = V(math.cos(i), .15, math.sin(i)) * k * 1.4, V(-math.sin(i), .1, math.cos(i)) * k * .8
+            f = Geo([q - u, q + w, q + u, q - w], [(0, 1, 2, 3)], ('#8a6a35', '#a07a3a', '#6d5a30')[i % 3])
+            if f.normals()[0][1] < 0:
+                f.F = f.F[:, ::-1]
+            p.append(f)
+    return p, g
+
+
+def treemodel(name, **k):
+    """Shade the wood on its own, so the crown does not turn black."""
+    wood, crown_ = tree(**k)
+    g = join(wood)
+    occlude(g, .5, .4)
+    model(name, [g, crown_], 0)
 
 
 def grass():
+    """Tuft of weeds: bent blades of three lengths, two dry stalks with seed heads."""
     p = []
     rng = random.Random(9)
-    for i in range(11):
-        a, r = i * 2.4, .05 + .22 * math.sqrt(i / 11)
-        h = rng.uniform(.45, .95)
+    for i in range(17):
+        a, r = i * 2.4 + rng.uniform(-.3, .3), .03 + .2 * math.sqrt(i / 17)
+        h = rng.uniform(.3, .8) * (1.15 - r)
         b = np.array([math.cos(a) * r, 0, math.sin(a) * r])
-        d = np.array([math.cos(a), 0, math.sin(a)]) * rng.uniform(.12, .32)
-        s = np.array([-d[2], 0, d[0]]) / np.linalg.norm(d) * .035
-        m = b + d * .35 + (0, h * .6, 0)
-        t = b + d + (0, h, 0)
-        g = Geo([b - s, b + s, m + s * .8, m - s * .8, t], [(0, 1, 2, 3), (3, 2, 4), (1, 0, 3, 2), (2, 3, 4)], ('#6d8a4a', '#88a05c', '#5d7a42')[i % 3])
-        g.shade(np.array([.55, .55, .9, .9, 1.15]))
-        g = facet(g)
-        p.append(g)
+        d = np.array([math.cos(a), 0, math.sin(a)]) * rng.uniform(.12, .42)
+        s = np.array([-d[2], 0, d[0]]) / np.linalg.norm(d) * .017
+        m, t = b + d * .3 + (0, h * .65, 0), b + d + (0, h * rng.uniform(.8, 1.02), 0)
+        g = Geo([b - s, b + s, m + s * .85, m - s * .85, t], [(0, 1, 2, 3), (3, 2, 4), (1, 0, 3, 2), (2, 3, 4)], ('#5f7440', '#7d8a4c', '#4f6638', '#a3965a')[i % 4])
+        g.shade(np.array([.45, .45, .85, .85, 1.12]))
+        p.append(facet(g))
+    for x, z, h in ((.05, .03, .95), (-.06, .05, .8)):
+        p += [rod('#9a8c58', (x, 0, z), (x * 2.6, h, z * 2.4), .006, .004, 3), rod('#b09a62', (x * 2.6, h - .02, z * 2.4), (x * 3, h + .13, z * 2.7), .018, .004, 4)]
     return p
 
 
@@ -312,15 +375,39 @@ def rubble():
 
 
 def hydrant():
-    R = '#c8402f'
-    b = lathe(R, [(.0001, 0), (.25, 0), (.25, .08), (.17, .1), (.16, .55), (.21, .58), (.21, .64), (.17, .67), (.13, .78), (.05, .84), (.05, .9), (.0001, .9)], 18)
-    return [b, cyl(R, (0, .42, 0), (.08, .54, .08), (0, 0, math.pi / 2), 10), cyl('#d8d2c2', (0, .42, .18), (.09, .1, .09), (math.pi / 2, 0, 0), 10), *[cyl('#d8d2c2', (k * .28, .42, 0), (.06, .05, .06), (0, 0, math.pi / 2), 8) for k in (-1, 1)]]
+    R, S = '#b23a2b', '#b9b4a6'
+    b = lathe(R, [(.0001, 0), (.24, 0), (.24, .05), (.2, .065), (.16, .08), (.15, .5), (.165, .53), (.21, .54), (.21, .575), (.19, .58), (.21, .585), (.21, .62), (.17, .63), (.165, .68), (.14, .76), (.09, .82), (.05, .835), (.05, .87), (.0001, .87)], 22)
+    noise(b, '#6b4030', .16, .8, 1.8, .8)
+    b.mix('#5a3a2c', smooth(.1, .0, b.V[:, 1]) * .6)
+    p = [b, cyl(R, (0, .9, 0), (.032, .06, .032), seg=5)]
+    p += [cyl('#59656b', (.185 * math.cos(a), .6, .185 * math.sin(a)), (.016, .11, .016), seg=5, bev=0) for a in np.arange(8) * math.tau / 8] + [cyl('#59656b', (.215 * math.cos(a), .06, .215 * math.sin(a)), (.018, .03, .018), seg=5, bev=0) for a in np.arange(6) * math.tau / 6]
+    p += [cyl(R, (0, .38, .17), (.095, .1, .095), (math.pi / 2, 0, 0), 16), cyl(S, (0, .38, .235), (.105, .05, .105), (math.pi / 2, 0, 0), 16), cyl(S, (0, .38, .275), (.03, .04, .03), (math.pi / 2, 0, 0), 5)]
+    for k in (-1, 1):
+        p += [cyl(R, (k * .17, .4, 0), (.062, .1, .062), (0, 0, math.pi / 2), 14), cyl(S, (k * .23, .4, 0), (.07, .045, .07), (0, 0, math.pi / 2), 14), cyl(S, (k * .265, .4, 0), (.022, .035, .022), (0, 0, math.pi / 2), 5), tube('#59656b', [(k * .22, .33, .03), (k * .17, .26, .12), (k * .06, .3, .2)], [.008] * 3, 4, 7)]
+    return p
 
 
 def bin_():
-    b = gbox('#4d6b5c', (0, .7, 0), (1.9, 1.2, 1.1), .16)
-    noise(b, '#7a4630', .5, 1.0, 1.8, .8)
-    return [b, box('#33463d', (0, 1.36, -.04), (2.0, .1, 1.2), (.09, 0, 0), .3), *[box('#3f574b', (x, .7, .565), (.09, 1.1, .05), bev=.1, seg=1) for x in (-.6, 0, .6)], *[cyl(DARK, (x, .1, z), (.1, .08, .1), (0, 0, math.pi / 2), 8) for x in (-.75, .75) for z in (-.4, .4)], ell('#23282a', (.4, 1.45, .1), (.42, .3, .36), seg=10, rows=7), ell('#23282a', (1.35, .28, .2), (.36, .3, .34), seg=10, rows=7)]
+    """Steel skip: ribbed sides, two dented lids, one propped open by bags and boxes."""
+    C, L, D = '#47654f', '#2c3b34', '#7a4630'
+    b = gbox(C, (0, .7, 0), (1.9, 1.1, 1.1), .19)
+    y = b.V[:, 1]
+    b.V[:, 2] *= 1 - .12 * smooth(1.0, .2, y)
+    b.V[:, 2] += .018 * np.sin(b.V[:, 0] * 5) * np.sin(y * 6)
+    noise(b, D, .4, .9, 1.8, .85)
+    b.mix(D, smooth(.35, .15, y) * .6).mix('#2f4437', smooth(.2, .9, np.sin(b.V[:, 0] * 13)) * smooth(.4, 1.2, y) * .4)
+    p = [b, *[box(C, (0, 1.25, s * .565), (1.98, .09, .07), bev=.2, seg=1) for s in (-1, 1)], *[box(C, (s * .965, 1.25, 0), (.07, .09, 1.1), bev=.2, seg=1) for s in (-1, 1)]]
+    p += [box('#3d5846', (x, .74, s * .545), (.08, .95, .07), (s * .06, 0, 0), .15, 1) for x in (-.72, -.24, .24, .72) for s in (-1, 1)]
+    p += [g for k in (-1, 1) for g in (box(DARK, (k * .985, .98, 0), (.09, .1, .7), bev=.15, seg=1), rod('#59656b', (k * 1.04, .98, -.3), (k * 1.04, .98, .3), .025, seg=7))]
+    p += [box(L, (-.48, 1.33, 0), (.95, .035, 1.16), (0, 0, .02), .3, 2), box(L, (.48, 1.52, -.14), (.95, .035, 1.12), (.42, 0, 0), .3, 2)] + [box('#24312b', (-.48 + i * .28 - .28, 1.352, 0), (.05, .02, 1.0), bev=.2, seg=1) for i in range(3)]
+    p += [g for x in (-.75, .75) for z in (-.38, .38) for g in (cyl('#17191a', (x, .1, z), (.1, .07, .1), (0, 0, math.pi / 2), 10), cyl('#8a9698', (x, .1, z), (.04, .08, .04), (0, 0, math.pi / 2), 6, bev=0), box(DARK, (x, .2, z), (.12, .05, .14), bev=.1, seg=1))]
+    def bag(c, s, k):
+        g = ell('#1e2224', (0, 0, 0), s, (0, k, 0), 11, 8)
+        v = g.V
+        g.V = v * (1 + .09 * np.sin(v[:, 0] * 19 + k) * np.sin(v[:, 2] * 17) + .06 * np.sin(v[:, 1] * 23 + v[:, 0] * 9))[:, None]
+        g.mix('#4a5256', smooth(.4, 1, np.sin(v[:, 0] * 21 + v[:, 1] * 17)) * .4)
+        return [g.tf(c), rod('#2a2f31', np.array(c) + (0, s[1] * .85, 0), np.array(c) + (.03, s[1] * 1.3, .02), .05, .09, 7)]
+    return p + bag((.45, 1.3, .12), (.36, .24, .32), 1) + bag((1.3, .24, .16), (.33, .27, .31), 2) + bag((1.22, .2, -.42), (.27, .22, .26), 4) + [box('#a5825a', (-1.28, .2, .1), (.42, .4, .5), (0, .3, 0), .04, 1), box('#8d6c48', (-1.28, .405, .1), (.05, .006, .5), (0, .3, 0), 0, 1), box('#b08c62', (-1.2, .5, .12), (.3, .2, .34), (0, -.4, 0), .04, 1)]
 
 
 def crown():
@@ -357,8 +444,10 @@ def banner():
 
 
 def build():
-    for n, f, ao, d in (('car', car, .65, .7), ('barrel', barrel, .5, .4), ('lamp', lamp, .4, .4), ('fountain', fountain, .65, 1.2), ('tower', tower, .5, 3), ('reactor', reactor, .6, 2), ('fence', fence, 0, 1), ('gatepost', gatepost, .5, .5), ('jersey', jersey, .5, .5), ('tank', tank, .6, 1), ('aircon', aircon, .5, .4), ('balcony', balcony, .4, .6), ('awning', awning, .55, .8), ('tree', tree, .4, .5), ('grass', grass, 0, 1), ('rubble', rubble, .6, .6), ('hydrant', hydrant, .5, .25), ('dumpster', bin_, .6, .6), ('crown', crown, .55, 1.2), ('banner', banner, .4, .8)):
+    for n, f, ao, d in (('car', car, .65, .7), ('barrel', barrel, .5, .4), ('lamp', lamp, .4, .4), ('fountain', fountain, .65, 1.2), ('tower', tower, .5, 3), ('reactor', reactor, .6, 2), ('fence', fence, 0, 1), ('gatepost', gatepost, .5, .5), ('jersey', jersey, .5, .5), ('tank', tank, .6, 1), ('aircon', aircon, .5, .4), ('balcony', balcony, .4, .6), ('awning', awning, .55, .8), ('grass', grass, 0, 1), ('rubble', rubble, .6, .6), ('hydrant', hydrant, .5, .25), ('dumpster', bin_, .6, .6), ('crown', crown, .55, 1.2), ('banner', banner, .4, .8)):
         model(n, f(), ao, d)
+    treemodel('tree')
+    treemodel('tree2', leaves=170, seg=0)
     # lighter versions for phones
-    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('tree', 1300), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300), ('crown', 2600), ('banner', 420)):
+    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300), ('crown', 2600), ('banner', 420)):
         simpler(n, n + '2', t)

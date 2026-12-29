@@ -380,7 +380,7 @@ MODELS = {}
 def model(name, parts, ao=.6, dist=.5, others=()):
     g = join(parts if isinstance(parts, (list, tuple)) else [parts])
     if ao:
-        occlude(g, dist, ao, others=[join(others)] if others else ())
+        occlude(g, dist, ao, others=[join([others])] if others else ())
     MODELS[name] = g
     print(f'{name:14s} {len(g.V):6d} verts {len(g.F):6d} tris', flush=True)
     return g

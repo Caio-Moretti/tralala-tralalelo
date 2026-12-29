@@ -109,8 +109,8 @@ def cap():
 
 def arms():
     out = []
-    for pts, h, k in (([(-.33, .05, -.06), (-.47, -.14, .06), (-.45, -.25, .26), (-.31, -.21, .5)], (-.275, -.195, .55), 1), ([(.33, .05, -.06), (.43, -.17, .14), (.3, -.27, .42), (-.1, -.2, .7)], (-.2, -.185, .78), -1)):
-        up = tube('T1', pts, [.1, .092, .076, .056], 14, 40, round_ends=True)
+    for pts, h, k in (([(-.27, .05, -.06), (-.41, -.15, .06), (-.42, -.25, .26), (-.31, -.21, .5)], (-.275, -.195, .55), 1), ([(.27, .05, -.06), (.38, -.18, .14), (.27, -.27, .42), (-.1, -.2, .7)], (-.2, -.185, .78), -1)):
+        up = tube('T1', pts, [.088, .078, .064, .049], 14, 40, round_ends=True)
         d = np.linalg.norm(up.V - np.array(h), axis=1)
         f = np.sin(d * 75 + 3 * np.sin(up.V[:, 0] * 30))
         up.V += up.normals() * (.004 * f * (d > .36))[:, None]
@@ -118,19 +118,19 @@ def arms():
         total = np.linalg.norm(np.array(pts[0]) - np.array(h))
         up.mix(SKIN, smooth(.345, .335, d))
         up.mix('T2', smooth(.33, .345, d) * smooth(.42, .405, d))
-        out += [up, hand(h, k=k)]
-    out.append(torus('#22282a', (-.375, -.235, .4), .07, .014, (1.3, 0, .5), 14, 5))
+        out += [up, hand(h, k=k).tf(-np.array(h)).tf(h, s=(.86, .86, .92))]
+    out.append(torus('#22282a', (-.36, -.237, .4), .061, .012, (1.3, 0, .5), 14, 5))
     return out
 
 
 def fists(k):
     """One bare arm for boxing. Both pieces point down from their joint: sleeve to the elbow, then forearm and closed fist."""
-    up = tube('T1', [(0, .03, 0), (0, -.08, 0), (0, -.2, 0), (0, -.31, 0)], [.1, .1, .088, .08], 14, 20)
+    up = tube('T1', [(0, .03, 0), (0, -.08, 0), (0, -.2, 0), (0, -.31, 0)], [.086, .083, .073, .066], 14, 20)
     y = up.V[:, 1]
     f = np.sin(y * 85 + 3 * np.sin(up.V[:, 0] * 30))
     up.V += up.normals() * (.004 * f)[:, None]
     up.mix('T2', smooth(.2, 1, -f) * .5)
-    fore = tube('T1', [(0, .03, 0), (0, -.06, 0), (0, -.13, 0), (0, -.165, 0)], [.078, .08, .076, .072], 14, 14)
+    fore = tube('T1', [(0, .03, 0), (0, -.06, 0), (0, -.13, 0), (0, -.165, 0)], [.065, .068, .064, .06], 14, 14)
     fore.mix('T2', smooth(-.12, -.135, fore.V[:, 1]))
     skin = [tube(SKIN, [(0, -.12, 0), (0, -.2, .004), (0, -.27, 0)], [.062, .056, .044], 12, 10), ell(SKIN, (0, -.33, 0), (.056, .062, .05))]
     for i in range(4):  # knuckles forward (down), fingers curled into the palm
@@ -138,22 +138,53 @@ def fists(k):
         skin += [tube(SKIN, [(x, -.33, .035), (x, -.385, .03), (x, -.392, -.008), (x, -.35, -.045), (x * .95, -.325, -.03)], [.0175, .0185, .018, .016, .013], 7, 12)]
     skin.append(tube(SKIN, [(-k * .05, -.29, -.01), (-k * .062, -.335, -.045), (-k * .02, -.355, -.066)], [.019, .018, .014], 7, 8))
     h = blend(skin, .0065, 1500, SKIN, 1)
+    h.V = (h.V - (0, -.3, 0)) * (.88, .95, .88) + (0, -.3, 0)
     h.mix('#c4836a', smooth(-.375, -.4, h.V[:, 1]) * .55)
     return [up], [fore, h]
 
 
-def leg():
-    t = tube('#46525c', [(0, .12, 0), (0, -.12, .01), (0, -.42, .035), (0, -.62, .0), (0, -.88, -.05)], [.235, .235, .18, .17, .15], 18, 34)
-    x, y, z = t.V.T
-    f = np.sin(y * 34 + 4 * np.sin(x * 9 + z * 6)) * (smooth(-.3, -.42, y) * smooth(-.58, -.48, y) + smooth(-.68, -.8, y) + .3)
-    t.V += t.normals() * (.011 * f)[:, None]
-    t.mix('#2f3941', smooth(.1, .9, -f) * .7)
-    pad = [box('#23292d', (0, -.44, .2), (.2, .22, .07), (.05, 0, 0), .42, 3), box('#343d42', (0, -.44, .235), (.13, .13, .03), (.05, 0, 0), .4), *[torus('#23292d', (0, y_, .03), .182, .013, seg=18, k=4) for y_ in (-.37, -.51)]]
-    pocket = [box('#3b464f', (.225, -.2, 0), (.05, .2, .2), bev=.25), box('#333d45', (.232, -.12, 0), (.055, .06, .21), bev=.3)]
+KNEE, SOLE = -.73, -.8      # leg units (.62 m): hip to knee, knee to the ground
+
+
+def cloth(g, amp, col):
+    x, y, z = g.V.T
+    f = np.sin(y * 38 + 4 * np.sin(x * 12 + z * 8)) * .7 + np.sin(y * 21 - 5 * np.sin(x * 9)) * .5
+    g.V += g.normals() * (amp * f)[:, None]
+    return g.mix(col, smooth(.1, 1.0, -f) * .65)
+
+
+def thigh():
+    """Hip at the origin, knee at y = KNEE."""
+    t = cloth(tube('#46525c', [(0, .1, -.01), (0, -.14, .012), (0, -.42, .02), (0, -.64, .008), (0, KNEE - .02, 0)], [.178, .176, .146, .124, .118], 18, 26), .006, '#2f3941')
+    t.mix('#2f3941', smooth(.012, .005, np.abs(t.V[:, 2])) * (np.abs(t.V[:, 0]) > .06) * .7)            # side seam
+    return [t, box('#3b464f', (.158, -.33, .01), (.045, .2, .17), (0, 0, .07), .25), box('#333d45', (.166, -.25, .01), (.05, .055, .18), (0, 0, .07), .3)]
+
+
+def shin():
+    """Knee at the origin, sole at y = SOLE: trousers tucked into a laced boot."""
+    t = cloth(tube('#46525c', [(0, .02, 0), (0, -.1, -.004), (0, -.25, -.022), (0, -.42, -.03), (0, -.5, -.035)], [.12, .117, .124, .108, .1], 18, 22), .006, '#2f3941')
+    pad = [box('#23292d', (0, -.03, .1), (.17, .2, .07), (-.06, 0, 0), .42, 3), box('#343d42', (0, -.03, .134), (.11, .12, .025), (-.06, 0, 0), .4), *[torus('#23292d', (0, y, -.005), .12, .01, seg=18, k=4) for y in (.035, -.1)]]
     b = join(shoe('#3d3027', '#231b16', False, '#17130f'))
-    b.V[:, 0] *= .9
-    shaft = lathe('#3d3027', [(.0001, -.8), (.165, -.8), (.172, -.83), (.16, -.95), (.165, -1.1), (.0001, -1.1)], 18).tf((0, 0, -.08))
-    return [t, pad, pocket, b, shaft, torus('#231b16', (0, -.81, -.08), .165, .022, seg=18, k=6), *[tube('#8d7a5a', [(-.07, y_, .08), (0, y_ + .015, .1), (.07, y_, .08)], [.011] * 3, 4, 4, round_ends=False) for y_ in (-.86, -.92)]]
+    b.V = (b.V - (0, -1.38, 0)) * (.56, .6, .56) + (0, SOLE, -.005)
+    shaft = lathe('#3d3027', [(.0001, -.43), (.108, -.43), (.122, -.445), (.116, -.52), (.108, -.6), (.112, -.68), (.0001, -.68)], 18).tf((0, 0, -.04))
+    laces = [tube('#8d7a5a', [(-.05, y, z), (0, y + .012, z + .014), (.05, y, z)], [.008] * 3, 4, 4, round_ends=False) for y, z in ((-.47, .064), (-.52, .062), (-.57, .066))]
+    return [t, pad, b, shaft, torus('#231b16', (0, -.44, -.04), .113, .016, seg=18, k=6), laces]
+
+
+def camo(g):
+    v = g.V
+    blot = np.sin(v[:, 0] * 14 + 2 * np.sin(v[:, 1] * 8)) + np.sin(v[:, 1] * 11 + v[:, 2] * 13)
+    return g.mix('#414e36', smooth(.4, .7, blot)).mix('#85855a', smooth(-.7, -1.1, blot))
+
+
+def pantsup():
+    t = camo(tube('#5f6f4c', [(0, .1, -.01), (0, -.14, .012), (0, -.42, .02), (0, KNEE - .02, 0)], [.194, .194, .17, .143], 18, 20))
+    return [t, box('#525f41', (.182, -.33, .01), (.06, .22, .2), (0, 0, .07), .28), box('#414e36', (.19, -.24, .01), (.065, .06, .21), (0, 0, .07), .3)]
+
+
+def pantslow():
+    t = camo(tube('#5f6f4c', [(0, .02, 0), (0, -.25, -.02), (0, -.46, -.035)], [.144, .146, .138], 18, 16))
+    return [t, box('#2c3429', (0, -.03, .125), (.2, .23, .08), (-.06, 0, 0), .42, 3), box('#444f3e', (0, -.03, .165), (.13, .13, .03), (-.06, 0, 0), .4), *[torus('#2c3429', (0, y, -.005), .147, .012, seg=16, k=4) for y in (.04, -.11)]]
 
 
 def helmet():
@@ -248,18 +279,36 @@ def boot():
     return [g, shaft, cuff, laces, strap]
 
 
+def small(parts, k=.78):
+    """Head and headwear at human size, resting on the same neck."""
+    g = join([parts])
+    g.V = (g.V - (0, 1.56, -.02)) * k + (0, 1.56, -.02)
+    return g
+
+
+def lean(parts):
+    """Torso and what is worn on it: narrower, with the waist higher up."""
+    g = join([parts])
+    x, y, z = g.V.T
+    g.V = np.stack([x * .86, np.where(y < 1.2, 1.2 - (1.2 - y) * .78, y), z * .95], 1)
+    return g
+
+
 def build():
-    b, h = body(), head()
+    b, h = lean(body()), small(head())
     model('herobody', [b, h], .6, .18)
-    model('herocap', fit(cap(), .56, .004), .5, .1, others=h)
+    model('herocap', small(fit(cap(), .56, .004)), .5, .1, others=h)
     model('heroarms', arms(), .5, .2)
     for k, n in ((1, 'L'), (-1, 'R')):
         for part, end in zip(fists(k), ('up', 'low')):
             model(f'fist{end}{n}', part, .5, .1)
-    model('heroleg', leg(), .55, .25)
-    model('helmet', fit(helmet(), .56, -.005), .5, .1, others=h)
-    model('vest', vest(), .6, .16, others=b)
-    model('armor', armor(), .55, .16, others=b)
-    model('mask', fit(mask(), .58, -.05).tf((0, 0, .022)), .5, .1, others=h)
+    model('herothigh', thigh(), .5, .2)
+    model('heroshin', shin(), .5, .2)
+    model('pantsup', pantsup(), .5, .2)
+    model('pantslow', pantslow(), .5, .2)
+    model('helmet', small(fit(helmet(), .56, -.005)), .5, .1, others=h)
+    model('vest', lean(vest()), .6, .16, others=b)
+    model('armor', lean(armor()), .55, .16, others=b)
+    model('mask', small(fit(mask(), .58, -.05).tf((0, 0, .022))), .5, .1, others=h)
     model('pants', pants(), .5, .2)
     model('boot', boot(), .55, .2)
