@@ -17,6 +17,26 @@ const LETTERS = 'BCDFGJKLMNPRSTVXZ'; // no vowels, so codes never spell a word
 const HOST_ONLY = new Set(['s', 'go', 'sync']);
 const RELAYED = new Set(['p', ...HOST_ONLY]);
 
+// The ranking: one line per player, whoever finished first by time, then whoever got farthest
+const WAVES = 16;
+const TOP = 50;
+const KEEP = 5000;
+const WAVE_SECONDS = 8; // no wave can be cleared faster, so a shorter time is made up
+const MAX_SECONDS = 24 * 3600;
+// the same cleaning the game does (cleanNick in index.html)
+const RUDE=/porra|caralh|merda|bosta|bucet|viad[oa]|fuck|shit|bitch|nigg|cuzao|cuzin|piroca|arromb|estupr|hitler|nazis/,RUDEW=/(^| )(cus?|pau|put[ao]s?|rola|penis|foda|foder|nazi)( |$)/;
+const cleanName = (v) => {
+  const n = String(v ?? '').slice(0, 60).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
+  const flat = n.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a');
+  return n.replace(/\D/g, '').length > 4 || RUDE.test(flat.replace(/ /g, '')) || RUDEW.test(flat) ? '' : n;
+};
+const cleanResult = (r) => {
+  const wave = r?.wave, secs = Math.round(r?.secs * 10) / 10, won = r?.won === true ? 1 : 0;
+  if (!Number.isInteger(wave) || wave < 2 || wave > WAVES || (won && wave !== WAVES)) return null;
+  if (!(secs >= (wave - 1 + won) * WAVE_SECONDS && secs <= MAX_SECONDS)) return null;
+  return { wave, secs, won, crew: Math.min(MAX_PLAYERS, Math.max(1, r.crew | 0)) };
+};
+
 const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
 const LOCAL = new Set(['127.0.0.1', '::1', 'local']); // only possible in local development
 const allowed = async (limiter, request) => {
@@ -35,6 +55,15 @@ export default {
         if (await env.ROOMS.getByName(code).reserve()) return json({ code });
       }
       return json({ error: 'no free code' }, 503);
+    }
+    if (pathname === '/rank' && request.method === 'POST') {
+      if (!(await allowed(env.RANKS, request))) return json({ error: 'slow down' }, 429);
+      const text = await request.text();
+      let m;
+      try { m = text.length < 1000 && JSON.parse(text); } catch {}
+      // the id is a secret only that player's browser knows: it never goes into an address or an answer
+      if (!m || typeof m.id !== 'string' || !/^[\w-]{16,40}$/.test(m.id)) return json({ error: 'bad request' }, 400);
+      return json(await env.BOARD.getByName('world').visit({ id: m.id, name: cleanName(m.name), drop: m.drop === true, result: cleanResult(m.result) }));
     }
     const code = pathname.match(/^\/room\/([A-Z]{4})$/)?.[1];
     if (code && request.headers.get('upgrade') === 'websocket') {
@@ -236,4 +265,32 @@ export class Room extends DurableObject {
     await this.leave(ws);
   }
   async webSocketError(ws) { await this.leave(ws); }
+}
+
+const ORDER = 'won DESC, wave DESC, secs ASC, at ASC';
+
+export class Board extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS best (id TEXT PRIMARY KEY, name TEXT NOT NULL, won INTEGER NOT NULL, wave INTEGER NOT NULL, secs REAL NOT NULL, crew INTEGER NOT NULL, at INTEGER NOT NULL)');
+  }
+
+  // Look at the ranking and, on the same visit, leave a result, a new name, or the ranking itself
+  visit({ id, name, drop, result }) {
+    if (drop) this.sql.exec('DELETE FROM best WHERE id = ?', id);
+    else if (name) {
+      this.sql.exec('UPDATE best SET name = ? WHERE id = ?', name, id);
+      if (result) {
+        const { won, wave, secs, crew } = result;
+        this.sql.exec(`INSERT INTO best VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET won = excluded.won, wave = excluded.wave, secs = excluded.secs, crew = excluded.crew, at = excluded.at
+          WHERE (excluded.won, excluded.wave, -excluded.secs) > (won, wave, -secs)`, id, name, won, wave, secs, crew, Date.now());
+        if (this.sql.exec('SELECT count(*) AS n FROM best').one().n > KEEP) this.sql.exec(`DELETE FROM best WHERE id IN (SELECT id FROM best ORDER BY ${ORDER} LIMIT -1 OFFSET ${KEEP})`);
+      }
+    }
+    const row = ({ id: who, name, won, wave, secs, crew }, place) => ({ place, name, won: !!won, wave, secs, crew, me: who === id });
+    const top = this.sql.exec(`SELECT * FROM best ORDER BY ${ORDER} LIMIT ${TOP}`).toArray().map((q, i) => row(q, i + 1));
+    const mine = this.sql.exec(`SELECT * FROM (SELECT *, row_number() OVER (ORDER BY ${ORDER}) AS place FROM best) WHERE id = ?`, id).toArray()[0];
+    return { top, me: mine ? row(mine, mine.place) : null };
+  }
 }
