@@ -1866,10 +1866,10 @@ function marks(){if(!net.duel)return sharks;const L=[];for(const m of mates.valu
 function harm(m,d,dir,k,quiet,part){if(state!=='play'||m.down||m.away)return;const head=part===0;d=Math.min(d*(quiet&&d<30?.25:.5)*(head?1.6:1),head?200:95);if(!quiet){hitT=head?.22:.1;tone(head?1500:900,head?700:500,head?.09:.05,.05)}
  const l=Math.hypot(dir.x,dir.z),push=k>=20&&l>.01,old=!push&&net.out.find(e=>e[0]==='V'&&e[1]===m.id);if(old)old[2]=r2(old[2]+d);else say2(['V',m.id,r2(d),...(push?[r2(dir.x/l),r2(dir.z/l)]:[])])}
 const pts=id=>net.score.get(id)||0,nameOf=id=>id===net.id?NAMES[net.name]:NAMES[mates.get(id)?.name]||'Alguém',ranks=()=>[net.id,...mates.keys()].sort((a,b)=>pts(b)-pts(a)||a-b),leader=()=>ranks()[0];
-function duelStart(){net.score=new Map();net.lone=0;wave=1;rest=0;todo=[];net.list=[];den.hp=den.last=100;den.said=0;P.by=0;P.own[0]=P.own[1]=1;P.slots=[0,1,HAND];P.gun=0;P.nades=2;P.kits=1;dress();stock();landAt(...CORNERS[(net.id-1)%4]);say('PVP',`Todos contra todos. Vence quem derrubar ${GOAL} primeiro`,true);fanfare(262,330,392,523)}
+function duelStart(){net.score=new Map();net.lone=0;wave=1;rest=0;todo=[];net.list=[];den.hp=den.last=100;den.said=0;P.by=0;P.own=OWN();P.slots=[HAND];P.gun=HAND;P.gear={};P.nades=0;P.kits=1;dress();stock();landAt(...CORNERS[(net.id-1)%4]);say('PVP',`Todos começam só com soco. Ache armas! Vence quem derrubar ${GOAL} primeiro`,true);fanfare(262,330,392,523)}
 function landAt(x,z){P.p.set(x,0,z);P.v.set(0,0,0);P.air=false;pushOut(P.p,.5,0);yaw=Math.atan2(-x,-z);pitch=0}
 function reborn(dt){P.rev=Math.min(1,P.rev+dt/BACK);if(P.rev<1)return;const T=[...mates.values()].filter(m=>m.seen&&!m.away&&!m.down),d=([x,z])=>Math.min(999,...T.map(m=>Math.hypot(m.p.x-x,m.p.z-z))),a=spots.filter(([x,z])=>Math.max(Math.abs(x),Math.abs(z))<60&&!(Math.abs(x)<20&&z<-30)).map(q=>[d(q),q]).sort((a,b)=>b[0]-a[0]);
- landAt(...a[Math.random()*4|0][1]);getUp(M.hp);P.by=0;P.nades=Math.max(P.nades,1);P.kits=Math.max(P.kits,1);P.ammo=GUNS.map(w=>({m:magOf(w),r:w.res}));stock()}
+ landAt(...a[Math.random()*4|0][1]);getUp(M.hp);P.by=0;P.kits=Math.max(P.kits,1);P.ammo=GUNS.map(w=>({m:magOf(w),r:w.res}));stock()}
 function news(v,k){if(hosting()&&k&&k!==v&&(k===net.id||mates.has(k)))net.score.set(k,pts(k)+1);const by=k&&k!==v;
  if(v===net.id){if(by)say(nameOf(k)+' derrubou você')}else if(by&&k===net.id){say('Você derrubou '+nameOf(v)+'!');tone(520,1040,.25,.14,'triangle')}else say(by?nameOf(k)+' derrubou '+nameOf(v):nameOf(v)+' caiu');
  if(hosting()&&by&&pts(k)>=GOAL){tell(['V',k]);duelEnd(k)}}
