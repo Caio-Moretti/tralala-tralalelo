@@ -639,7 +639,7 @@ function car(x,z,a,c){const k=Math.abs(Math.sin(a))>.5;const S=Math.sin(a),C=Mat
 // more wrecks along the outer streets, always on the same spots
 for(let i=-7;i<7;i++)for(let j=-6;j<=6;j++){if(Math.max(Math.abs(i*BK+MD),Math.abs(j*BK))<3.64*BK||sr()>.3)continue;const across=sr()<.5,A=i*BK+MD+(sr()<.5?-5:5),B=j*BK+sr(-4,4),c=['#c65a4a','#5b98a3','#b9b2a4','#d9a45b','#8a6f8f'][sr(0,5)|0];if(Math.abs(across?A:B)<6.5*BK-4)across?car(B,A,1.57,c):car(A,B,0,c)}
 // nuclear plant: two cooling towers, a reactor dome, a gate, and leaking barrels
-for(const x of[-BK,BK]){deco.push(mo('tower',[x,0,-45+PZ]));solid(x,-45+PZ,11.5,11.5,24)}
+for(const x of[-BK,BK]){deco.push(mo('tower',[x,0,-45+PZ]));for(const[w,d]of[[5.75,2.2],[4.9,3.5],[3.5,4.9],[2.2,5.75]])solid(x,-45+PZ,w*2,d*2,24)} // round, so no invisible corners
 // the king of the Tralaleros stands on his crown in the middle of the city; his guard camps around the old fountain
 const BASE=V(wd(64),0,0),THRONE=V(0,0,0);deco.push(mo('crown',[0,0,0]));solid(0,0,12.4,7.6,3.3);solid(0,0,7.6,12.4,3.3);solid(0,0,10.6,10.6,3.3);
 for(const z of[-24,-12,12,24])deco.push(mo('banner',[wd(z*z>200?54:52),0,wd(z)],[0,-Math.PI/2,0]));for(const[x,z]of[[74,-14],[74,14]])deco.push(mo('banner',[wd(x),0,wd(z)],[0,-Math.PI/2,0]));
@@ -1148,6 +1148,14 @@ function rayBox(a,d,max,smash,whole){let best=max;face.q=null;cut.length=0;
  for(let i=FIXED;i<boxes.length;i++)test(boxes[i]);
  {let i=gi(a.x),j=gi(a.z);const u=d.x>0?1:-1,v=d.z>0?1:-1,at=(n,s)=>(n-NO+(s>0?1:0))*BK;for(;;){for(const q of filed[i*NB+j])test(q);const x=Math.abs(d.x)<1e-9?1e9:(at(i,u)-a.x)/d.x,z=Math.abs(d.z)<1e-9?1e9:(at(j,v)-a.z)/d.z;if(Math.min(x,z)>best)break;if(x<z)i+=u;else j+=v;if(i<0||j<0||i>=NB||j>=NB)break}}
  if(smash)for(const[g,k]of cut)if(g<=best)shatter(k.glass,true,d,a.clone().addScaledVector(d,g));
+ return best}
+// the same for the camera: every box is m fatter, and windows stop it too, broken or not, so it never leaves the room or enters a wall
+const fat={},glassOf=new Map();
+function rayFat(a,d,max,m){let best=max;const ex=a.x+d.x*max,ez=a.z+d.z*max,X0=Math.min(a.x,ex)-m,X1=Math.max(a.x,ex)+m,Z0=Math.min(a.z,ez)-m,Z1=Math.max(a.z,ez)+m;
+ if(!glassOf.size)for(const q of panes){if(!glassOf.has(q.home))glassOf.set(q.home,[]);glassOf.get(q.home).push(q)}
+ const test=q=>{if(q.bar||q.off||q.x0>X1||q.x1<X0||q.z0>Z1||q.z1<Z0)return;if(q.kids){for(const k of q.kids)if(!k.glass)test(k);if(!P.vault)for(const k of glassOf.get(q)||[])test(k);return}
+  const y0=q.y0||0,In=a.x>q.x0-m&&a.x<q.x1+m&&a.z>q.z0-m&&a.z<q.z1+m&&a.y>y0-m&&a.y<q.y1+m,e=In?0:m;fat.x0=q.x0-e;fat.x1=q.x1+e;fat.z0=q.z0-e;fat.z1=q.z1+e;fat.y0=y0-e;fat.y1=q.y1+e;const t=slab(fat,a,d,best);if(t>=0&&t<best)best=t};
+ for(let i=FIXED;i<boxes.length;i++)test(boxes[i]);const i1=gi(X1),j1=gi(Z1);for(let i=gi(X0);i<=i1;i++)for(let j=gi(Z0);j<=j1;j++)for(const q of filed[i*NB+j])test(q);
  return best}
 function shatter(id,tellAll,d,hit,still){const k=panes[id-1];if(!k||k.gone)return;k.gone=1;k.home.kids.splice(k.home.kids.indexOf(k),1);roomT=0;
  const X=k.x1-k.x0,Z=k.z1-k.z0,wide=X>Z,n=wide?V(0,0,1):V(1,0,0),x=(k.x0+k.x1)/2,z=(k.z0+k.z1)/2,my=(k.y0+k.y1)/2,dir=d?V(d.x,0,d.z).normalize():n.clone().multiplyScalar(Math.random()<.5?-.4:.4);
@@ -2131,19 +2139,30 @@ const eye0=1.76,scoped=()=>!!GUNS[P.gun].scope&&P.ads>.55&&state==='play'&&!P.ca
 // seen from the driver's seat the windows are clean, so the street stays easy to read
 const clearM=new T.MeshBasicMaterial({color:'#dff4f6',transparent:true,opacity:.05,depthWrite:false,side:T.DoubleSide});let clearOf=null;
 const atWheel=()=>P.fp&&!!P.car&&!(P.car.off&1024)&&state==='play'&&!P.down&&!P.hide;
-function firstPerson(){const drv=atWheel(),mine=drv&&P.car.glass?P.car:null;if(clearOf!==mine){if(clearOf)clearOf.glass.material=carGlassM;if(mine)mine.glass.material=clearM;clearOf=mine}const on=drv?2:(P.fp||scoped())&&state==='play'&&!P.down&&!P.car&&!P.hide,{upper,arms,heroLegs}=me;me.hero.visible=!P.hide&&!(P.car&&!P.car.k.seat&&!drv&&state==='play');if(on!==me.fp){me.fp=on;upper.children.forEach(c=>c.visible=!on||c===arms);heroLegs.forEach(l=>l.visible=!on||drv);if(!on)wear(me,P.gear)}else if(on)upper.children.forEach(c=>{if(c!==arms)c.visible=false});
+function firstPerson(){const drv=atWheel(),mine=drv&&P.car.glass?P.car:null;if(clearOf!==mine){if(clearOf)clearOf.glass.material=carGlassM;if(mine)mine.glass.material=clearM;clearOf=mine}const on=drv?2:(P.fp||scoped())&&state==='play'&&!P.down&&!P.car&&!P.hide,{upper,arms,heroLegs}=me;me.hero.visible=!P.hide&&!(tight&&state==='play')&&!(P.car&&!P.car.k.seat&&!drv&&state==='play');if(on!==me.fp){me.fp=on;upper.children.forEach(c=>c.visible=!on||c===arms);heroLegs.forEach(l=>l.visible=!on||drv);if(!on)wear(me,P.gear)}else if(on)upper.children.forEach(c=>{if(c!==arms)c.visible=false});
  arms.visible=!scoped();if(on&&!drv){const p=-pitch,k=P.ads,ox=k*.26+(1-k)*.03,oy=-.27+k*(P.gun===7||P.gun===11?.02:.135)+(P.rel?.13*(me.tilt||0):0),oz=.06-k*.08+(P.punch>0?Math.sin((1-P.punch/PUNCH)*Math.PI)*.08:0);arms.position.set(ox,eye0-upper.position.y+oy*Math.cos(p)-oz*Math.sin(p),.06+oy*Math.sin(p)+oz*Math.cos(p));arms.rotation.x=p+(P.vault?climbAt(P.vault.t)[5]*.45:0)+-(P.rel?.2*(me.tilt||0):0)+(P.swing&&(P.gun===2||P.gun===8||P.gun===14)?-Math.sin(P.swing/.3*Math.PI)*.5:0)}}
 let bikeFov=0;
 // while the door opens the view glides over to it and back
 function placeCam(dt=0){camAt(dt);if(!(doorS.show>0)||P.p.y>50)return;const u=doorS.show/SHOW,k=clamp(Math.min(1-u,u)*5,0,1),e=k*k*(3-2*k),q=cam.quaternion.clone();cam.position.lerp(V(3.3,1.9,-36.2+PZ),e);const p=cam.position.clone();cam.lookAt(0,1.75,-43.1+PZ);cam.quaternion.copy(q.slerp(cam.quaternion.clone(),e));cam.position.copy(p)}
-function camAt(dt){
+const CAMR=.3,UP3=new T.Vector3(0,1,0),FEEL=[-.4,-.2,.2,.4];let camL=4.6,camS=.85,camLeft=false,tight=false;
+function camAt(dt){tight=false;
  const aim=P.aim&&!P.car&&!GUNS[P.gun].melee&&!P.rel;P.ads+=((aim?1:0)-P.ads)*(1-Math.exp(-14*dt));const fov=((innerWidth<innerHeight?76:62)+(P.fp&&!P.car||atWheel()?8:0)+(P.car&&P.car.k===RIDES.moto?bikeFov=bikeFov+(Math.abs(P.car.v)*.36-bikeFov)*(1-Math.exp(-4*dt)):bikeFov=0))*(1-(GUNS[P.gun].scope?.78:.36)*P.ads);if(Math.abs(fov-cam.fov)>.05){cam.fov=fov;cam.updateProjectionMatrix()}
  if((P.fp||scoped())&&!P.down&&!P.car&&!P.hide){const go=Math.hypot(P.v.x,P.v.z)>1&&!P.air,at=V();cam.position.copy(P.p);cam.position.y+=eye0*(1-.72*lie(P.floor))+(go&&!calm?Math.sin(P.step*3.4)*.025*(1-P.ads):0);cam.position.x+=Math.sin(yaw)*.06;cam.position.z+=Math.cos(yaw)*.06;at.copy(cam.position).add(fwd());cam.lookAt(at);return}
  if(atWheel()){const q=P.car,k=calm?0:1;const[ex,ey,ez]=q.k.eye||[.38,1.37,-.06];cam.position.copy(carAt(q,ex+clamp((q.sway||0)*.012,-.05,.05)*k,ey,ez-clamp((q.push||0)*.0012,-.035,.035)*k));cam.lookAt(cam.position.clone().add(fwd()));cam.rotateX(-q.body.rotation.x*k*Math.cos(yaw-q.yaw));cam.rotateZ(q.m.rotation.z*(q.k===RIDES.moto?.55:1)*k*Math.cos(yaw-q.yaw));return}
- const d=fwd(),piv=P.p.clone();piv.y+=P.car?(P.car.k===RIDES.moto?2:2.3):1.95;const right=V(-Math.cos(yaw),0,Math.sin(yaw));
- if(!P.car)piv.addScaledVector(right,Math.min(.85,Math.max(0,rayBox(piv,right,1.2)-.3)));
- const back=d.clone().negate(),l=Math.max(.6,rayBox(piv,back,P.car?(P.car.k===RIDES.moto?6.3:8.5):P.pass?6-P.ads*2.6:4.6-P.ads*1.7)-.25);cam.position.copy(piv).addScaledVector(back,l);cam.position.y=Math.max(.35,cam.position.y);
+ const d=fwd(),piv=P.p.clone(),far=P.car?(P.car.k===RIDES.moto?6.3:8.5):P.pass?6-P.ads*2.6:4.6-P.ads*1.7,back=d.clone().negate(),right=V(-Math.cos(yaw),0,Math.sin(yaw));let l;
+ if(P.hide){piv.y+=1.95;piv.addScaledVector(right,Math.min(.85,Math.max(0,rayBox(piv,right,1.2)-.3)));l=Math.max(.6,rayBox(piv,back,far)-.25);camL=l}
+ else{
+  if(P.car)piv.y+=P.car.k===RIDES.moto?2:2.3;else{piv.y+=1;piv.y+=rayFat(piv,UP3,.95,CAMR+.04);
+   // over the shoulder: the right one, or the left one while a wall is in the way
+   const a=rayFat(piv,right,.85,CAMR+.04),b=a<.6?rayFat(piv,right.clone().negate(),.85,CAMR+.04):0;camLeft=a<.6&&b>a+(camLeft?-.1:.15);
+   camS+=((camLeft?-b:a)-camS)*(1-Math.exp(-9*dt));camS=clamp(camS,a<.6?-b:-.85,a);piv.addScaledVector(right,camS)}
+  // feelers to both sides see a wall coming, so the view draws in before it gets there; it goes back out slowly
+  const hard=rayFat(piv,back,far,CAMR);let want=hard;for(const o of FEEL)want=Math.min(want,T.MathUtils.lerp(rayFat(piv,back.clone().applyAxisAngle(UP3,o),far,CAMR),far,Math.abs(o)/.75));
+  camL=Math.min(hard,camL+(want-camL)*(1-Math.exp(-(want<camL?16:5)*dt)));l=Math.max(.05,camL)}
+ cam.position.copy(piv).addScaledVector(back,l);cam.position.y=Math.max(.35,cam.position.y);
  {const b=P.swim&&basinAt(P.p);if(b){const k=clamp((-1.4-P.p.y)/.4,0,1);cam.position.lerp(V(clamp(cam.position.x,b.x-b.w+.3,b.x+b.w-.3),clamp(piv.y-d.y*l,-DEEP+.3,WATER-.3),clamp(cam.position.z,b.z-b.d+.3,b.z+b.d-.3)),k*k*(3-2*k))}}
+ // no room at all: better no body than the inside of a head
+ if(!P.car&&!P.hide)tight=Math.hypot(cam.position.x-P.p.x,cam.position.z-P.p.z)<.42&&cam.position.y<P.p.y+2.2;
  const at=cam.position.clone().add(d);cam.lookAt(at);
 }
 // a zombie goes down: knees give way, arms fly up, the body hits the ground, bounces once and lies still
