@@ -1488,8 +1488,8 @@ const UPS=[['fan','Leque','Cada tiro sai em leque, com mais 2 projéteis',2],['t
 const M={};
 function retune(){const u=k=>P.up[k]||0;Object.assign(M,{fan:u('fan'),twin:u('twin'),bounce:u('bounce'),pierce:u('pierce'),chain:u('chain'),burn:u('burn'),ice:u('ice'),pop:u('pop'),dmg:1+.2*u('dmg'),rate:.85**u('rate'),mag:1+.35*u('mag'),rel:.75**u('rel'),crit:.12*u('crit'),hp:100+25*u('hp'),regen:1.5*u('regen'),vamp:2*u('vamp'),speed:1+.1*u('speed'),saw:u('saw'),storm:u('storm'),nades:u('nades'),pull:1+1.2*u('pull')});P.twin=!!M.twin}
 retune();
-// three upgrades in a whole match, spread out: in the first wave, near the first boss and before the three bosses
-const GIFTS=3,need=()=>[40,220,380][P.lv-1]||Infinity,gift3=()=>{if((P.gifts||0)<GIFTS){P.gifts=(P.gifts||0)+1;P.picks++}};let sheet=null;const frozen=()=>!!sheet&&!net.on;
+// two upgrades in a whole match, around waves 3 and 7, and the screen waits for the pause between two waves
+const GIFTS=2,need=()=>[110,330][P.lv-1]||Infinity,gift3=()=>{if((P.gifts||0)<GIFTS){P.gifts=(P.gifts||0)+1;P.picks++}};let sheet=null;const frozen=()=>!!sheet&&!net.on;
 function gainXp(n){if(state!=='play')return;if(M.vamp&&!P.down)P.hp=Math.min(M.hp,P.hp+M.vamp);P.xp+=n*Math.max(.35,Math.min(1,(10+wave*4)/waveSize(wave)));while(P.xp>=need()){P.xp-=need();P.lv++;gift3();tone(520,1040,.3,.14,'triangle');setTimeout(()=>tone(780,1560,.35,.12,'triangle'),130)}}
 function offer(){const left=UPS.filter(q=>(P.up[q[0]]||0)<q[3]);if(!left.length){P.picks=0;return}const three=[];while(three.length<3&&left.length)three.push(left.splice(Math.random()*left.length|0,1)[0]);
  openSheet('ups');$('lvl').textContent='Nível '+P.lv+'! Escolha uma melhoria';
@@ -1504,7 +1504,7 @@ function bagUi(){const card=(i,txt,fn,on)=>{const w=GUNS[i],e=document.createEle
 const sawG=bake([part(new T.TorusGeometry(.42,.06,6,20),'#c2ccce'),...Array.from({length:10},(_,i)=>part(CONE,'#8f9a9e',[Math.cos(i*.628)*.5,Math.sin(i*.628)*.5,0],[0,0,i*.628-Math.PI/2],[.09,.2,.05])),part(CYL,'#c65a4a',[0,0,0],[Math.PI/2,0,0],[.13,.1,.13])]),saws=[0,1,2,3].map(()=>{const m=mesh(sawG);m.visible=false;scene.add(m);return m});let sawT=0,skyT=3;
 function gadgets(dt){saws.forEach((m,i)=>{m.visible=i<M.saw&&state==='play'&&!P.down&&!P.car;if(!m.visible)return;const a=time*2.6+i*TAU/M.saw;m.position.set(P.p.x+Math.cos(a)*2.7,P.p.y+1.05,P.p.z+Math.sin(a)*2.7);m.rotation.set(Math.PI/2,0,time*16);for(const s of sharks)if((s.sawn||0)<time&&gap(s.p,m.position)<.6+(s.low?.4:1)*s.s&&Math.abs(center(s).y-m.position.y)<1.6*s.s+.6){s.sawn=time+.35;hurt(s,34*M.dmg,V(Math.cos(a),.2,Math.sin(a)),5,true);splat(s,m.position.clone())}});
  if(M.storm&&!P.down&&(skyT-=dt)<=0){skyT=5-M.storm*.8;const near=sharks.filter(s=>gap(s.p,P.p)<32&&!roofed(s.p.x,s.p.z)),s=near[Math.random()*near.length|0];if(s){const c=center(s);bolt(c.clone().add(V(rnd(-3,3),22,rnd(-3,3))),c,.09);hiss(.5,2600,.3);tone(1200,60,.3,.1,'sawtooth');mark(scorchI,V(c.x,.03,c.z),'y',1,2);hurt(s,170*M.dmg,V(0,1,0),2)}}}
-function step(dt){if(P.picks>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())return;gadgets(dt);
+function step(dt){if(P.picks>0&&rest>0&&!sheet&&!P.down&&!P.car)offer();if(frozen())return;gadgets(dt);
  // player
  let mx=0,mz=0;const k=(...a)=>a.some(q=>keys.has(q));if(k('KeyA','ArrowLeft'))mx--;if(k('KeyD','ArrowRight'))mx++;if(k('KeyW','ArrowUp'))mz++;if(k('KeyS','ArrowDown'))mz--;
  pour(dt);if(P.down||net.menu||P.fill||P.hide||doorS.show>0)mx=mz=0;else if(stick){mx=(stick.x-stick.ox)/42;mz=-(stick.y-stick.oy)/42}
