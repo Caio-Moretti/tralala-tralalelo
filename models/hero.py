@@ -73,14 +73,14 @@ def head(lite=False):
     hd.mix('#f3c8a4', b(ax, y, 0, 1.88, .09, .04) * front * .35)
     beard = smooth(1.672, 1.64, y + .4 * np.clip(ax - .05, 0, 1) * -1.6) * smooth(-.06, .02, z)
     beard = np.maximum(beard, smooth(1.692, 1.682, y) * smooth(1.655, 1.662, y) * smooth(.05, .035, ax) * front)
-    hd.mix('#a98672', beard * .5)
-    line = 1.6455 + .0014 * np.cos(ax / .012) * np.exp(-(ax / .02) ** 2) - .0015 * (ax / .045) ** 2
+    hd.mix('#94705c', beard * .8)
+    line = face.mouth(ax)
     w = np.clip(1 - (ax / .0475) ** 2, 0, 1)
     lips = smooth(.0016, -.0008, np.where(y > line, y - line - .0132 * w ** .8 * (1 - .2 * np.exp(-(ax / .006) ** 2)), line - y - .0165 * w ** .7)) * (ax < .0475) * (z > .1)
     hd.mix(SKIN, lips).mix('#bd6f60', lips * .72)
     hd.mix('#6d332c', np.exp(-((y - line) / .0017) ** 2) * (ax < .044) * (z > .1) * .85)
     hd.mix('#4a241d', b(ax, y, .0125, 1.6925, .0062, .0036) * (z > .15) * .95)                 # nostrils
-    hd.mix('#8a6248', np.exp(-((y - 1.8175 - .0125 * np.sin(np.minimum(1, np.clip((ax - .024) / .083, 0, 1) * 1.18) * math.pi * .62) + .016 * np.clip((ax - .024) / .083 - .6, 0, 1)) / (.0085 - .04 * np.clip(ax - .024, 0, .1))) ** 2) * smooth(.016, .03, ax) * smooth(.118, .1, ax) * front * .6)
+    hd.mix('#8a6248', np.exp(-((y - 1.8175 - .0125 * np.sin(np.minimum(1, np.clip((ax - .024) / .083, 0, 1) * 1.18) * math.pi * .62) + .016 * np.clip((ax - .024) / .083 - .6, 0, 1)) / (.0098 - .045 * np.clip(ax - .024, 0, .1))) ** 2) * smooth(.016, .03, ax) * smooth(.118, .1, ax) * front * .6)
     mark(hd, 5)
     parts = [hd]
     ez = face.eye_z()
@@ -98,13 +98,13 @@ def head(lite=False):
         parts.append(tube('#2a1a13', face.lidline(k, True, out=.0008), [.0012] + [.0024] * 11 + [.0015], 6, 26))
         parts.append(mark(tube('#b57b66', face.lidline(k, False, out=.0002), [.0011] + [.0015] * 11 + [.0011], 5, 22), 5))
         rng = random.Random(5 + k)
-        for i in range(44 if lite else 130):                                                                 # eyebrow, hair by hair
+        for i in range(60 if lite else 190):                                                                 # eyebrow, hair by hair
             u = rng.random()
-            thick = .0068 * (1 - .72 * u) + .0012
+            thick = .0084 * (1 - .7 * u) + .0014
             bx, by = .024 + u * .083, 1.8175 + .0125 * math.sin(min(1, u * 1.18) * math.pi * .62) - .016 * max(0, u - .6) + rng.uniform(-1, 1) * thick
             dx, dy = .0125, (.0095 * (1 - u) ** 1.5 - .0045 * u) + rng.uniform(-.0015, .0015)
             p = [(k * (bx + dx * t), by + dy * t) for t in (0, .5, 1)]
-            parts.append(mark(tube(rng.choice(('#7a563a', '#6a4a31', '#5a3d28')), [(q[0], q[1], z_at(*q) + .0006 + .0012 * (i_ == 1)) for i_, q in enumerate(p)], [.0011, .0015, .0005] if lite else [.0007, .0009, .0003], 3, 3, round_ends=False), 6))
+            parts.append(mark(tube(rng.choice(('#5e4029', '#4e3522', '#40291a')), [(q[0], q[1], z_at(*q) + .0006 + .0012 * (i_ == 1)) for i_, q in enumerate(p)], [.0011, .0015, .0005] if lite else [.0007, .0009, .0003], 3, 3, round_ends=False), 6))
     hair = blend([ell(HAIR, (0, 1.86, -.045), (.174, .172, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .15, 1.745, -.06 - math.cos(a) * .128), (.03, .06, .036)) for a in np.linspace(-1.3, 1.3, 11)], *[tube(HAIR, [(k * .16, 1.85, .03), (k * .157, 1.785, .034), (k * .149, 1.725, .032)], [.02, .012, .004], 8, 8, squash=(.6, 1)) for k in (-1, 1)]], .0105, 1300 if lite else 3000, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
     t = np.arctan2(hair.V[:, 0], hair.V[:, 2] + .05)
     lock = np.sin(t * 46 + hair.V[:, 1] * 34 + 2 * np.sin(hair.V[:, 1] * 23))
@@ -119,6 +119,25 @@ def fit(parts, k=.525, dy=0):
     g = join(parts)
     g.V = (g.V - (0, 1.87, -.02)) * k + (0, 1.822 + dy, -.025)
     return g
+
+
+def style():
+    """Swept-back hair with volume, shown whenever the cap is off: thick locks rise at the hairline and fall back over the crown."""
+    rng, p = random.Random(11), [ell(HAIR, (0, 1.885, -.05), (.171, .165, .19), seg=26, rows=18)]
+    for row, (n, lift, start) in enumerate(((13, .05, .0), (11, .046, .055), (9, .038, .12))):
+        for i in range(n):
+            a = -1.32 + 2.64 * i / (n - 1) + rng.uniform(-.05, .05)
+            c, s = math.cos(a), math.sin(a)
+            x, z = s * (.147 - start * .35), -.03 + c * (.176 - start)
+            y = 1.905 + .05 * c + start * .75 - .035 * abs(s)
+            up = lift * (.45 + .75 * max(0, c)) * rng.uniform(.88, 1.12)
+            side = .028 * c + rng.uniform(-.01, .01)       # everything leans a little to one side, like a side parting
+            p.append(tube(HAIR, [(x, y - .012, z), (x + side * .3, y + up * .75, z + .016 * c), (x * .97 + side, y + up * 1.15, z - .035), (x * .92 + side * 1.6, y + up * .95 + .01, z - .1), (x * .86 + side * 1.8, y + up * .3, z - .175)], [.013, .023, .0255, .021, .007], 8, 16, squash=(1, .8)))
+    g = blend(p, .0072, 3400, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
+    x, y, z = g.V.T
+    f = np.sin(x * 260 + 26 * np.sin(z * 9) + y * 30) * .6 + np.sin(x * 121 + z * 40) * .5
+    g.V += g.normals() * (.0016 * f)[:, None]
+    return mark(g.mix('#8a6340', smooth(.25, 1, f) * .45).mix('#24150d', smooth(-.1, -1, f) * .6), 6)
 
 
 def cap():
@@ -173,9 +192,14 @@ def cradle(o, col=SKIN):
     return g.mix('#cf8a70', np.exp(-((y + .004) / .009) ** 2) * (x * o < -.05) * .45)
 
 
-def arms():
+RIGHT = ([(-.27, .05, -.06), (-.41, -.15, .06), (-.42, -.25, .26), (-.311, -.207, .488)], (-.275, -.195, .55), -1, grip)
+GUN = (RIGHT, ([(.27, .05, -.06), (.38, -.18, .14), (.27, -.27, .42), (-.112, -.207, .712)], (-.2, -.185, .78), 1, cradle))
+BLADE = (RIGHT, ([(.27, .05, -.06), (.4, -.2, .1), (.17, -.34, .33), (-.215, -.312, .488)], (-.254, -.3, .55), 1, grip))      # sword, axe, pickaxe, bat: the left hand under the right one
+
+
+def arms(pose=GUN):
     out = []
-    for pts, h, o, make in (([(-.27, .05, -.06), (-.41, -.15, .06), (-.42, -.25, .26), (-.311, -.207, .488)], (-.275, -.195, .55), -1, grip), ([(.27, .05, -.06), (.38, -.18, .14), (.27, -.27, .42), (-.112, -.207, .712)], (-.2, -.185, .78), 1, cradle)):
+    for pts, h, o, make in pose:
         P = [np.array(q) for q in pts]
         to = lambda t: tuple(P[2] + (P[3] - P[2]) * t)
         end = .74 if o < 0 else .82
@@ -203,15 +227,24 @@ def fists(k):
     up.mix('T2', smooth(.1, 1.1, -f) * .26)
     fore = tube('T1', [(0, .03, 0), (0, -.06, 0), (0, -.13, 0), (0, -.165, 0)], [.065, .068, .064, .06], 14, 14)
     fore.mix('T2', smooth(-.12, -.135, fore.V[:, 1]))
-    skin = [tube(SKIN, [(0, -.12, 0), (0, -.2, .004), (0, -.27, 0)], [.062, .056, .044], 12, 10), ell(SKIN, (0, -.33, 0), (.056, .062, .05))]
-    for i in range(4):  # knuckles forward (down), fingers curled into the palm
-        x = (i - 1.5) * .028
-        skin += [tube(SKIN, [(x, -.33, .035), (x, -.385, .03), (x, -.392, -.008), (x, -.35, -.045), (x * .95, -.325, -.03)], [.0175, .0185, .018, .016, .013], 7, 12)]
-    skin.append(tube(SKIN, [(-k * .05, -.29, -.01), (-k * .062, -.335, -.045), (-k * .02, -.355, -.066)], [.019, .018, .014], 7, 8))
-    h = blend(skin, .0065, 1500, SKIN, 1)
-    h.V = (h.V - (0, -.3, 0)) * (.88, .95, .88) + (0, -.3, 0)
-    h.mix('#c4836a', smooth(-.375, -.4, h.V[:, 1]) * .55)
-    return [up], [fore, mark(h, 5)]
+    return [up], [fore, mark(fist(k), 5)]
+
+
+def fist(k, tris=2600):
+    """Closed fist at the end of a forearm that points down. Knuckles are down, the back of the hand is +z, the fingers curl round to -z and the thumb (side -k) lies across them."""
+    p = [tube(SKIN, [(0, -.12, 0), (0, -.2, .003), (0, -.262, .002)], [.058, .049, .036], 14, 10, squash=(1, .86)),
+         ell(SKIN, (0, -.315, .008), (.05, .058, .032), seg=18, rows=12), ell(SKIN, (-k * .034, -.298, -.014), (.022, .034, .024), seg=12, rows=8), ell(SKIN, (0, -.352, -.004), (.046, .032, .03), seg=16, rows=10), ell(SKIN, (-k * .034, -.352, -.004), (.0195, .036, .036), seg=14, rows=12)]
+    for i in range(4):                                 # index first, on the thumb's side
+        x, q, d = -k * (.0372 - .0248 * i), (1, 1.04, 1, .88)[i], (.004, 0, .004, .013)[i]
+        p.append(tube(SKIN, [(x * .8, -.318, .026), (x, -.36 + d, .029), (x, -.386 + d, .012), (x, -.39 + d, -.016), (x * .98, -.37 + d, -.037), (x * .96, -.342 + d, -.038), (x * .95, -.33 + d, -.024)], [n * q for n in (.0105, .0135, .0128, .0125, .012, .0112, .01)], 9, 26))
+    p.append(tube(SKIN, [(-k * .036, -.275, -.002), (-k * .054, -.312, -.01), (-k * .056, -.348, -.026), (-k * .036, -.368, -.05), (-k * .008, -.37, -.056)], [.018, .0172, .0152, .0138, .0108], 10, 20))
+    h = blend(p, .0036, tris, SKIN, 1)
+    x, y, z = h.V.T
+    gap = np.min([np.abs(x + k * (.0372 - .0248 * (i + .5))) for i in range(3)], 0)
+    h.mix('#a8674f', np.exp(-(gap / .0032) ** 2) * smooth(-.335, -.355, y) * .7)                     # between the fingers
+    h.mix('#cf8168', np.exp(-((y + .378) / .016) ** 2) * smooth(-.004, .02, z) * .5)                # knuckles
+    h.mix('#a8674f', np.exp(-((np.hypot(x + k * .036, y + .345) - .026) / .003) ** 2) * (x * -k > .03) * (z > -.03) * .35)      # where the thumb presses on the index finger
+    return h.mix('#c07e66', np.exp(-((y + .3) / .05) ** 2) * smooth(-.01, -.04, z) * .25)
 
 
 KNEE, SOLE = -.73, -.8      # leg units (.62 m): hip to knee, knee to the ground
@@ -370,6 +403,9 @@ def build():
     model('herobody', [b, h], .6, .18)
     model('herocap', small(fit(cap(), .575, .002)), .5, .1, others=h)
     model('heroarms', arms(), .5, .2)
+    model('heroarmsK', arms(BLADE), .5, .2)
+    simpler('heroarmsK', 'heroarmsK', 5200)
+    model('herohair', small([style()]), .5, .1, others=h)
     for k, n in ((1, 'L'), (-1, 'R')):
         for part, end in zip(fists(k), ('up', 'low')):
             model(f'fist{end}{n}', part, .5, .1)

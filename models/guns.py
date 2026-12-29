@@ -433,8 +433,31 @@ def katana():
     return [q.tf((0, 0, 0), (-math.pi / 2, 0, 0), (.8, .8, .8)) for q in flat_list(k())]
 
 
+def sirengun():
+    """Siren Head's own voice: two rusty warning horns on a scaffold pole, a wind-up siren drum behind them and wires hanging out."""
+    R, R2, D, DARK = '#8a4a2c', '#878c8b', '#2a3034', '#1c0f0c'
+    p = [plate(R2, [(-.16, -.05), (-.16, .07), (-.1, .1), (.3, .1), (.36, .05), (.36, -.03), (.26, -.06)], .1, .02), plate(K, [(-.02, -.05), (-.07, -.21), (-.045, -.235), (.025, -.23), (.055, -.06)], .062, .018), plate(K, [(.05, -.06), (.065, -.115), (.14, -.115), (.16, -.06), (.145, -.06), (.13, -.1), (.08, -.1), (.065, -.06)], .018, .003)]
+    # pole and the siren drum, slotted all round
+    p += [rod(L, (0, .03, .3), (0, .03, .92), .034, seg=14), rod(R, (0, .2, -.06), (0, .2, .2), .105, seg=24), rod(R2, (0, .2, .2), (0, .2, .235), .118, seg=24), rod(R2, (0, .2, -.095), (0, .2, -.06), .118, seg=24)]
+    p += [box(DARK, (.104 * math.cos(a), .2 + .104 * math.sin(a), .07), (.02, .026, .17), (0, 0, a), bev=.1, seg=1) for a in np.linspace(0, math.tau, 10, endpoint=False)]
+    # two horns, one above the other, the lower one turned a little
+    prof = ((0, .036), (.14, .042), (.26, .06), (.36, .1), (.43, .158), (.455, .18), (.467, .18), (.462, .165), (.4, .115), (.3, .055), (.24, .03))
+    for y, z0, r, k in ((.235, .42, (0, 0, 0), 1), (.0, .56, (.1, .12, 0), .82)):
+        ring = lambda z, q: [(q * k * 1.12 * math.cos(a), q * k * .92 * math.sin(a), z * k) for a in np.linspace(0, math.tau, 30, endpoint=False)]
+        horn = grid([ring(z, q) for z, q in prof], R)
+        horn.mix(R2, smooth(.02, .2, horn.V[:, 2]) * (.35 + .35 * np.sin(horn.V[:, 0] * 41 + horn.V[:, 1] * 23)))
+        parts = [horn, ell(DARK, (0, 0, .27 * k), (.05 * k, .045 * k, .02), seg=14, rows=6), torus(D, (0, 0, .12 * k), .044 * k, .01, (math.pi / 2, 0, 0), 18, 6)]
+        p += [q.tf((0, y, z0), r) for q in parts]
+    p += [rod(R, (0, .2, .23), (0, .235, .45), .04, seg=12), rod(D, (0, .05, .5), (0, .2, .5), .018, seg=8), box(D, (0, .03, .5), (.09, .06, .07), bev=.2)]
+    # crank on the side, wires
+    p += [rod(S, (-.1, .2, .02), (-.16, .2, .02), .016, seg=10), rod(S, (-.155, .2, .02), (-.155, .12, .05), .012, seg=8), rod('#e2382c', (-.155, .12, .05), (-.215, .12, .05), .02, seg=10)]
+    p += [tube('#1c1716', [(k * .07, .25, -.09), (k * .13, .12, -.02), (k * .09, .0, .16), (k * .03, .02, .34)], [.009] * 4, 6, 14) for k in (-1, 1)]
+    p += [plate(D, [(-.15, .06), (-.46, .05), (-.48, -.12), (-.43, -.13), (-.15, -.03)], .06, .016, holes=[[(-.2, .03), (-.4, .025), (-.41, -.06), (-.2, .0)]])]
+    return p
+
+
 def build():
-    for n, f in (('xm8', xm8), ('glock', glock), ('pickaxe', pickaxe), ('ump', ump), ('revolver', revolver), ('grenade', grenade), ('mp40', mp40), ('bomb12', bomb12), ('bazooka', bazooka), ('fartgun', fartgun), ('rocket', rocket), ('axe', axe), ('hammer', hammer), ('gascan', gascan), ('miniuzi', miniuzi), ('sniper', sniper), ('croc', croc), ('crocjaw', crocjaw), ('crocgun', crocgun), ('poopgun', poopgun), ('poop', poop), ('flamer', flamer), ('gatling', gatling), ('katana', katana)):
+    for n, f in (('xm8', xm8), ('glock', glock), ('pickaxe', pickaxe), ('ump', ump), ('revolver', revolver), ('grenade', grenade), ('mp40', mp40), ('bomb12', bomb12), ('bazooka', bazooka), ('fartgun', fartgun), ('rocket', rocket), ('axe', axe), ('hammer', hammer), ('gascan', gascan), ('miniuzi', miniuzi), ('sniper', sniper), ('croc', croc), ('crocjaw', crocjaw), ('crocgun', crocgun), ('poopgun', poopgun), ('poop', poop), ('flamer', flamer), ('gatling', gatling), ('katana', katana), ('sirengun', sirengun)):
         model(n, finish(f()), .5, .12)
     model('medkit', medkit(), .5, .25)
     model('ammobox', ammobox(), .5, .25)

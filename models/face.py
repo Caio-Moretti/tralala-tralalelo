@@ -2,7 +2,12 @@
 Head units: chin at y = 1.55, eyes at 1.777, crown at 2.02, face towards +z."""
 from lib import *
 
-EYE, R = (.0665, 1.777), .0285
+EYE, R, LID = (.0665, 1.777), .0285, .0108
+
+
+def mouth(ax):
+    """Height of the line between the lips: the corners turn up, half a smile."""
+    return 1.6455 + .0014 * np.cos(ax / .012) * np.exp(-(ax / .02) ** 2) + .0042 * (ax / .045) ** 2.4
 
 
 def bump(x, y, cx, cy, sx, sy):
@@ -22,9 +27,9 @@ def curve(pts):
     return f
 
 
-FRONT = curve([(1.548, .1), (1.556, .132), (1.572, .152), (1.59, .153), (1.612, .146), (1.645, .158), (1.69, .163), (1.74, .163), (1.777, .164), (1.82, .176), (1.87, .174), (1.92, .152), (1.965, .108), (2.0, .045), (2.018, -.03)])
+FRONT = curve([(1.548, .1), (1.556, .132), (1.572, .158), (1.59, .16), (1.612, .149), (1.645, .158), (1.69, .163), (1.74, .163), (1.777, .164), (1.82, .176), (1.87, .174), (1.92, .152), (1.965, .108), (2.0, .045), (2.018, -.03)])
 BACK = curve([(1.548, .06), (1.572, .03), (1.6, .01), (1.64, -.03), (1.69, -.1), (1.75, -.19), (1.82, -.232), (1.89, -.228), (1.95, -.19), (2.0, -.11), (2.018, -.05)])
-WIDE = curve([(1.548, .03), (1.556, .046), (1.572, .066), (1.6, .092), (1.645, .117), (1.69, .134), (1.74, .148), (1.79, .154), (1.85, .16), (1.91, .15), (1.96, .118), (2.0, .062), (2.018, .012)])
+WIDE = curve([(1.548, .034), (1.556, .052), (1.572, .074), (1.6, .106), (1.645, .128), (1.69, .139), (1.74, .15), (1.79, .154), (1.85, .16), (1.91, .15), (1.96, .118), (2.0, .062), (2.018, .012)])
 
 
 def almond(x, y, k):
@@ -32,7 +37,7 @@ def almond(x, y, k):
     u = (x - k * EYE[0]) * k / .0275                 # -1 inner corner, 1 outer corner
     c = np.clip(1 - u * u, 0, 1)
     mid = EYE[1] + .0022 * u                          # the outer corner sits a little higher
-    up, dn = mid + .0122 * c ** .62, mid - .0078 * c ** .8
+    up, dn = mid + LID * c ** .62, mid - .0078 * c ** .8
     return np.where(np.abs(u) < 1, np.maximum(y - up, dn - y), .01)
 
 
@@ -54,30 +59,30 @@ def surface(rows=150, cols=132):
     dz = np.zeros_like(X)
     # bone
     arch = 1.8165 + .008 * np.sin(np.clip((ax - .015) / .1, 0, 1) * math.pi)
-    dz += .0105 * np.exp(-((y - arch) / .0125) ** 2) * smooth(.0, .025, ax) * smooth(.135, .095, ax)
+    dz += .013 * np.exp(-((y - arch) / .0125) ** 2) * smooth(.0, .025, ax) * smooth(.135, .095, ax)
     dz -= .0045 * bump(ax, y, 0, 1.806, .012, .012)
     dz -= .018 * bump(ax, y, .06, 1.784, .034, .0205)
-    dz += .0075 * bump(ax, y, .096, 1.737, .034, .02)
-    dz -= .0075 * bump(ax, y, .1, 1.676, .028, .03)
+    dz += .0105 * bump(ax, y, .1, 1.74, .034, .019)
+    dz -= .0105 * bump(ax, y, .098, 1.684, .026, .028)
     dz -= .005 * bump(ax, y, .15, 1.845, .03, .035)
     dz += .006 * bump(ax, y, .013, 1.576, .02, .014)
     # nose: bridge, tip, wings
     t = np.clip((1.806 - y) / (1.806 - 1.712), 0, 1.3)
     under = smooth(1.6855, 1.7065, y)
     ridge = (.012 + .032 * np.minimum(t, 1) ** 1.2 + .004 * np.sin(np.minimum(t, 1) * math.pi)) * smooth(1.822, 1.795, y) * under
-    wid = .0118 + .0072 * np.minimum(t, 1) ** 1.6
+    wid = .0112 + .0064 * np.minimum(t, 1) ** 1.6
     dz += ridge * np.exp(-(ax / wid) ** 2.2)
     dz += .0105 * bump(ax, y, 0, 1.7135, .0185, .0135) * under
     dz += .0235 * np.exp(-((ax - .0235) / .0118) ** 2 - ((y - 1.7055) / .0115) ** 2) * smooth(1.6885, 1.698, y)
     dz -= .004 * np.exp(-((ax - .0385 - (1.712 - y) * .3) / .0065) ** 2) * smooth(1.655, 1.68, y) * smooth(1.72, 1.7, y)
     # mouth
     lipw = np.exp(-(ax / .037) ** 4)
-    line = 1.6455 + .0014 * np.cos(ax / .012) * np.exp(-(ax / .02) ** 2) - .0015 * (ax / .045) ** 2
+    line = mouth(ax)
     dz += .0125 * bump(ax, y, 0, 1.648, .056, .03)
     dz += .0072 * np.exp(-((y - line - .0078) / .0062) ** 2) * lipw * (1 - .22 * np.exp(-(ax / .006) ** 2))
     dz += .0098 * np.exp(-((y - line + .0098) / .0078) ** 2) * np.exp(-(ax / .031) ** 4)
     dz -= .0095 * np.exp(-((y - line) / .0024) ** 2) * np.exp(-(ax / .046) ** 8)
-    dz -= .0045 * bump(ax, y, .052, 1.6435, .008, .0075)
+    dz -= .0045 * bump(ax, y, .053, 1.651, .008, .0085)
     dz -= .003 * np.exp(-(ax / .0055) ** 2) * smooth(1.659, 1.664, y) * smooth(1.692, 1.684, y)
     Z = Z + dz * f
     # lids lie on the eyeball
@@ -142,7 +147,7 @@ def lidline(k, up, n=13, out=.0):
     for u in np.linspace(-.985, .985, n):
         c = max(0, 1 - u * u)
         x, m = k * (EYE[0] + u * .0275), EYE[1] + .0022 * u
-        y = m + (.0122 * c ** .62 if up else -.0078 * c ** .8)
+        y = m + (LID * c ** .62 if up else -.0078 * c ** .8)
         d = (x - k * EYE[0]) ** 2 + (y - EYE[1]) ** 2
         p.append((x, y, eye_z() + math.sqrt(max(0, (R * 1.075) ** 2 - d)) + out))
     return p

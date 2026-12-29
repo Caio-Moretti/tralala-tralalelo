@@ -106,9 +106,9 @@ def hips():
     return [t, belt, box('#b9a05a', (0, .886, .186), (.055, .042, .012), bev=.25), *[box('#3b464f', (k * .13, .886, .162), (.016, .055, .02), (0, k * .5, 0), .2, 1) for k in (-1, 1)]]
 
 
-def arms_(sleeve):
+def arms_(sleeve, pose=hero.GUN):
     out = []
-    for pts, h, o, make in (([(-.27, .05, -.06), (-.41, -.15, .06), (-.42, -.25, .26), (-.311, -.207, .488)], (-.275, -.195, .55), -1, grip), ([(.27, .05, -.06), (.38, -.18, .14), (.27, -.27, .42), (-.112, -.207, .712)], (-.2, -.185, .78), 1, cradle)):
+    for pts, h, o, make in pose:
         P = spline(pts, 10)
         n = 2 if sleeve else 0
         a = tube(SKIN, P[n:], [.078, .08, .074, .066, .058, .064, .062, .053, .042, .0335][n:], 22, 78 - 8 * n)
@@ -191,6 +191,9 @@ def build_extra(h):
     model('herothighS', low, .5, .2)
     model('herotarms', arms_(True), .5, .16)
     model('herobarms', arms_(False), .45, .16)
+    for n, sleeve in (('herotarmsK', True), ('herobarmsK', False)):
+        model(n, arms_(sleeve, hero.BLADE), .5, .16)
+        simpler(n, n, 5600)
     for k, n in ((1, 'L'), (-1, 'R')):
         up, low = bare_fists(k, True)
         model(f'fistupT{n}', up, .5, .1)
