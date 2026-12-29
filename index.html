@@ -346,7 +346,7 @@ function street(list){
  const by=[[],[],[]];for(const q of list)by[rank(q)].push(light(q));const far=thin(bake(by.flat())),len=l=>l.reduce((n,q)=>n+(q.geo.index||q.geo.attributes.position).count,0),part=n=>{const g=new T.BufferGeometry();for(const k in far.attributes)g.setAttribute(k,far.attributes[k]);g.setIndex(far.index);g.setDrawRange(0,n);return g};
  const all=[thin(bake(list)),far,part(len(by[0]))],s=part(len(by[0])+len(by[1]));all.forEach(g=>g.shade=s);return all}
 // shadows are drawn from the light models: only for that pass, everything that has one trades places with it
-const shadeOf=g=>{if(g.shade===undefined){const s=g.src,n=s&&[s[0]+'far',s[0]+'2'].find(k=>MODELS.at[k]);g.shade=n?model(n,...s[1]):null}return g.shade};
+const shadeOf=g=>{if(g.shade===undefined){const s=g.src,n=s&&[s[0].replace(/^(hero.*)2$/,'$1')+'far',s[0]+'2'].find(k=>MODELS.at[k]);g.shade=n?model(n,...s[1]):null}return g.shade};
 // what is hidden needs no new place in the world, and a pool with nothing in it needs no drawing
 {const O=T.Object3D.prototype,up=O.updateMatrixWorld;let pass=false;O.updateMatrixWorld=function(force){if(this===scene){pass=true;try{up.call(this,force)}finally{pass=false}}else if(!pass||this.visible)up.call(this,force);else this.matrixWorldNeedsUpdate=true};
  const rb=R.renderBufferDirect;R.renderBufferDirect=function(c,s,g,m,o,q){if(!o.isInstancedMesh||o.count)rb.call(this,c,s,g,m,o,q)}}
@@ -740,7 +740,7 @@ const glowM=new T.MeshBasicMaterial({color:'#9ff4ff'});
 const duo=(hi,lo,m)=>{const q=mesh(lo||hi,m);q.hi=hi;q.lo=lo||hi;return q};
 const hop=(g,far)=>{if(g.far===far)return;g.far=far;(g.all||g.children).forEach(q=>{if(q.hi)q.geometry=far?q.lo:q.hi})};
 // an armed bandit: the same body as the players, dressed in black, vest and mask
-function banditModel(){const h=makeHero([['#2e3338','#22262a','#6e1c22','#54151a'],['#3a3f34','#2b2f27','#1d2022','#15181a']][Math.random()*2|0]);wear(h,{'máscara':1,colete:1});const g=h.hero;g.h=h;g.legs=h.heroLegs;g.arms=h.arms;g.m=newMat();g.all=[];g.traverse(q=>{const s=q.geometry?.src;if(s&&MODELS.at[s[0]+'far']){q.hi=q.geometry;q.lo=model(s[0]+'far',...s[1]);g.all.push(q)}});return g}
+function banditModel(){const h=makeHero([['#2e3338','#22262a','#6e1c22','#54151a'],['#3a3f34','#2b2f27','#1d2022','#15181a']][Math.random()*2|0],undefined,true);wear(h,{'máscara':1,colete:1});const g=h.hero;g.h=h;g.legs=h.heroLegs;g.arms=h.arms;g.m=newMat();g.all=[];g.traverse(q=>{const s=q.geometry?.src,n=s&&s[0].replace(/^(hero.*)2$/,'$1')+'far';if(s&&MODELS.at[n]){q.hi=q.geometry;q.lo=model(n,...s[1]);g.all.push(q)}});return g}
 // wings of the flying ones: a bony front edge and five long feathers
 const wingG={};for(const e of[-1,1])wingG[e]=bake([part(BALL,'#3a78a6',[e*.95,.06,.16],[0,0,0],[1.05,.1,.13]),...[0,1,2,3,4].map(i=>part(BALL,i%2?'#d9f1fb':'#8fd0ee',[e*(.35+i*.4),-.02,-.32-i*.05],[0,e*(.1+i*.11),0],[.27,.04,.62-i*.04]))]);
 function sharkModel(kind,plain){
@@ -850,14 +850,14 @@ const flashM=new T.MeshBasicMaterial({map:tex(256,128,c=>{const spot=(x,y,r,k)=>
 const flashG=(()=>{const P=[],U=[],quad=(q,u0,u1)=>{for(const i of[0,1,2,2,1,3]){P.push(...q[i]);U.push(i&1?u1:u0,i>1?1:0)}};quad([[-.3,-.3,.05],[.3,-.3,.05],[-.3,.3,.05],[.3,.3,.05]],0,.5);for(const a of[0,Math.PI/3,TAU/3]){const x=Math.cos(a)*.17,y=Math.sin(a)*.17;quad([[-x,-y,-.05],[-x,-y,.72],[x,y,-.05],[x,y,.72]],.5,1)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));return g})();
 const clothMat=newMat(14,.35,'cloth');
 const HIP=.95,THIGH=.4526,SHIN=.496,headSize=g=>{g.scale.set(.658,.7,.7);g.position.set(0,1.535-1.56*.7,-.02*.3)};
-function makeHero([A,A2,B,B2],sk){
+function makeHero([A,A2,B,B2],sk,lite=small){const lod=n=>lite&&MODELS.at[n+'2']?n+'2':n;
 const hero=new T.Group(),upper=new T.Group(),gearM={};hero.add(upper);
-const C=[A,A2,B,B2],put=(n,...t)=>{const q=mesh(model(n,...t),/hero/.test(n)?clothMat:mat);upper.add(q);return q};put('herobody',...C);
+const C=[A,A2,B,B2],put=(n,...t)=>{const q=mesh(model(lod(n),...t),/hero/.test(n)?clothMat:mat);upper.add(q);return q};put('herobody',...C);
 const cap=put('herocap',...C);gearM.capacete=[put('helmet')];gearM.colete=[put('vest')];gearM.armadura=[put('armor')];gearM['máscara']=[put('mask')];gearM['calça']=[];gearM.bota=[];
 const legM=sk&&sk[2]?clothMat.clone():clothMat;if(legM!==clothMat){legM.onBeforeCompile=clothMat.onBeforeCompile;legM.customProgramCacheKey=clothMat.customProgramCacheKey;legM.color.set(LOOKS[2][1][sk[2]]).multiplyScalar(1.25)}
 const hat=headgear(sk?sk[3]:0),ex=extra(sk?sk[4]:0,A);upper.add(hat,ex);
-if(sk&&sk[4]===1)headSize(ex);headSize(hat);const heroLegs=[-.108,.108].map(x=>{const l=mesh(model('herothigh'),legM),low=mesh(model('heroshin'),legM),c=mesh(model('pantsup')),d=mesh(model('pantslow')),q=mesh(model('boot'));l.scale.set(x<0?-.62:.62,.62,.62);l.position.set(x,HIP,0);low.position.y=-.73;q.scale.setScalar(.62);q.position.set(0,.056,0);l.add(c,low);low.add(d,q);l.low=low;gearM['calça'].push(c,d);gearM.bota.push(q);hero.add(l);return l});
-const arms=new T.Group();arms.position.set(0,1.28,.08);upper.add(arms);const hold=mesh(model('heroarms',...C),clothMat),box=[1,-1].map(k=>{const s=k>0?'L':'R',up=mesh(model('fistup'+s,...C),clothMat),low=mesh(model('fistlow'+s,...C),clothMat);up.visible=low.visible=false;arms.add(up,low);return{k,up,low,at:V(k*.3,-.46,.1)}});arms.add(hold);
+if(sk&&sk[4]===1)headSize(ex);headSize(hat);const heroLegs=[-.108,.108].map(x=>{const l=mesh(model(lod('herothigh')),legM),low=mesh(model(lod('heroshin')),legM),c=mesh(model('pantsup')),d=mesh(model('pantslow')),q=mesh(model('boot'));l.scale.set(x<0?-.62:.62,.62,.62);l.position.set(x,HIP,0);low.position.y=-.73;q.scale.setScalar(.62);q.position.set(0,.056,0);l.add(c,low);low.add(d,q);l.low=low;gearM['calça'].push(c,d);gearM.bota.push(q);hero.add(l);return l});
+const arms=new T.Group();arms.position.set(0,1.28,.08);upper.add(arms);const hold=mesh(model(lod('heroarms'),...C),clothMat),box=[1,-1].map(k=>{const s=k>0?'L':'R',up=mesh(model('fistup'+s,...C),clothMat),low=mesh(model('fistlow'+s,...C),clothMat);up.visible=low.visible=false;arms.add(up,low);return{k,up,low,at:V(k*.3,-.46,.1)}});arms.add(hold);
 const held=['xm8','glock','pickaxe','ump','revolver','mp40','bomb12','bazooka','axe','fartgun','glock','crocgun','miniuzi','bow','bat','sniper','tungun','poopgun','flamer','gatling','katana','hand'].map((n,i)=>{heldG[i]=n==='hand'?new T.BufferGeometry():n==='tungun'?tungG:n==='bow'?bowG:n==='bat'?batG:model(n);const m=gunMesh(heldG[i]);m.position.set(-.26,-.08,.56);m.visible=false;arms.add(m);return m});
 const left=mesh(heldG[1],gunMat);left.position.set(.3,-.08,.56);left.visible=false;arms.add(left);const muzzle=new T.Mesh(flashG,flashM);muzzle.visible=false;arms.add(muzzle);scene.add(hero);
  const can=mesh(model('gascan'));can.position.set(0,-.02,.62);can.visible=false;arms.add(can);const kit=mesh(model('medkit'));kit.position.set(-.2,-.16,.66);kit.scale.setScalar(.4);kit.visible=false;arms.add(kit);return{hero,upper,gearM,cap,heroLegs,arms,hold,box,held,muzzle,left,can,kit,hat,ex,hatted:!!(sk&&sk[3]),shades:!!(sk&&sk[4]===1)}}

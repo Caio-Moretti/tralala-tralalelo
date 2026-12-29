@@ -52,9 +52,9 @@ def body():
     return [torso, collar, neck, pack, straps]
 
 
-def head():
+def head(lite=False):
     """Young man's head at human size: chin at y = 1.55, crown at 2.02. The surface itself comes from face.py."""
-    hd = face.skin(SKIN)
+    hd = face.skin(SKIN, 4800 if lite else 11000)
     z_at = face.depth(hd)
     x, y, z = hd.V.T
     ax = np.abs(x)
@@ -79,7 +79,7 @@ def head():
     ez = face.eye_z()
     r = face.R
     for k in (-1, 1):
-        parts.append(face.ear(k, SKIN))
+        parts.append(face.ear(k, SKIN, 420 if lite else 1500))
         white = ell('#e6ddd4', (k * face.EYE[0], face.EYE[1], ez), (r, r, r), seg=36, rows=26)
         m = white.V[white.F].mean(1)
         white.F = white.F[(m[:, 2] > ez) & (face.almond(m[:, 0], m[:, 1], k) < .001)]       # only what the lids can show
@@ -91,14 +91,14 @@ def head():
         parts.append(tube('#2a1a13', face.lidline(k, True, out=.0008), [.0012] + [.0024] * 11 + [.0015], 6, 26))
         parts.append(tube('#b57b66', face.lidline(k, False, out=.0002), [.0011] + [.0015] * 11 + [.0011], 5, 22))
         rng = random.Random(5 + k)
-        for i in range(130):                                                                 # eyebrow, hair by hair
+        for i in range(44 if lite else 130):                                                                 # eyebrow, hair by hair
             u = rng.random()
             thick = .0068 * (1 - .72 * u) + .0012
             bx, by = .024 + u * .083, 1.8175 + .0125 * math.sin(min(1, u * 1.18) * math.pi * .62) - .016 * max(0, u - .6) + rng.uniform(-1, 1) * thick
             dx, dy = .0125, (.0095 * (1 - u) ** 1.5 - .0045 * u) + rng.uniform(-.0015, .0015)
             p = [(k * (bx + dx * t), by + dy * t) for t in (0, .5, 1)]
-            parts.append(tube(rng.choice(('#7a563a', '#6a4a31', '#5a3d28')), [(q[0], q[1], z_at(*q) + .0006 + .0012 * (i_ == 1)) for i_, q in enumerate(p)], [.0007, .0009, .0003], 3, 3, round_ends=False))
-    hair = blend([ell(HAIR, (0, 1.86, -.045), (.174, .172, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .15, 1.745, -.06 - math.cos(a) * .128), (.03, .06, .036)) for a in np.linspace(-1.3, 1.3, 11)], *[tube(HAIR, [(k * .16, 1.85, .03), (k * .157, 1.785, .034), (k * .149, 1.725, .032)], [.02, .012, .004], 8, 8, squash=(.6, 1)) for k in (-1, 1)]], .0105, 3000, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
+            parts.append(tube(rng.choice(('#7a563a', '#6a4a31', '#5a3d28')), [(q[0], q[1], z_at(*q) + .0006 + .0012 * (i_ == 1)) for i_, q in enumerate(p)], [.0011, .0015, .0005] if lite else [.0007, .0009, .0003], 3, 3, round_ends=False))
+    hair = blend([ell(HAIR, (0, 1.86, -.045), (.174, .172, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .15, 1.745, -.06 - math.cos(a) * .128), (.03, .06, .036)) for a in np.linspace(-1.3, 1.3, 11)], *[tube(HAIR, [(k * .16, 1.85, .03), (k * .157, 1.785, .034), (k * .149, 1.725, .032)], [.02, .012, .004], 8, 8, squash=(.6, 1)) for k in (-1, 1)]], .0105, 1300 if lite else 3000, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
     t = np.arctan2(hair.V[:, 0], hair.V[:, 2] + .05)
     lock = np.sin(t * 46 + hair.V[:, 1] * 34 + 2 * np.sin(hair.V[:, 1] * 23))
     hair.V += hair.normals() * (.0022 * lock)[:, None]
@@ -376,6 +376,16 @@ def build():
     model('mask', small(fit(mask(), .58, -.05).tf((0, 0, .022))), .5, .1, others=h)
     model('pants', pants(), .5, .2)
     model('boot', boot(), .55, .2)
+    # what phones draw, and the bandits up close: under half the triangles
+    for n, tris in (('herocap', 900), ('heroarms', 3400), ('herothigh', 900), ('heroshin', 1700)):
+        simpler(n, n + '2', tris)
+    # the light body keeps its eyes and mouth: only the clothes are simplified, the head is built again with fewer triangles
+    model('_clothes', b, .6, .18, others=h)
+    simpler('_clothes', '_light', 5000)
+    MODELS['herobody2'] = join([MODELS['_light'], model('_head', small(head(True)), .6, .18, others=b)])
+    print('herobody2 ', len(MODELS['herobody2'].F), 'tris', flush=True)
+    for n in ('_clothes', '_light', '_head'):
+        del MODELS[n]
     # the bandits' distant version: dozens of them stand in the fort at once
     for n, tris in (('herobody', 2600), ('herocap', 260), ('heroarms', 900), ('herothigh', 260), ('heroshin', 420), ('vest', 520), ('mask', 620), ('boot', 260)):
         simpler(n, n + 'far', tris)

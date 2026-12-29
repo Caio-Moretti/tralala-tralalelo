@@ -148,7 +148,7 @@ def lidline(k, up, n=13, out=.0):
     return p
 
 
-def ear(k, col):
+def ear(k, col, tris=1500):
     """Outer rim, inner fold, lobe and the hollow between them."""
     c = np.array([k * .153, 1.752, -.022])
 
@@ -158,7 +158,7 @@ def ear(k, col):
     fold = tube(col, [at(.03, .008, .006), at(.022, -.012, .01), at(-.004, -.017, .01), at(-.024, -.002, .006)], [.005, .0068, .0068, .005], 7, 16)
     tragus = ell(col, at(-.006, .022, .005), (.006, .009, .006), seg=8, rows=6)
     plate_ = ell(col, at(.002, -.002, .001), (.009, .047, .032), (0, k * .3, 0), 16, 12)
-    g = blend([rim, fold, tragus, plate_], .0042, 1500, col, 1)
+    g = blend([rim, fold, tragus, plate_], .0042, tris, col, 1)
     d = np.abs(g.V - c)
     q = smooth(.026, .008, np.hypot((g.V[:, 1] - 1.752) * .8, g.V[:, 2] + .018))
     return g.mix('#a8604a', q * .55).mix('#d9866c', smooth(.03, .05, d[:, 1]) * .3)
