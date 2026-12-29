@@ -308,8 +308,11 @@ function street(list){
  const all=[thin(bake(list)),far,part(len(by[0]))],s=part(len(by[0])+len(by[1]));all.forEach(g=>g.shade=s);return all}
 // shadows are drawn from the light models: only for that pass, everything that has one trades places with it
 const shadeOf=g=>{if(g.shade===undefined){const s=g.src,n=s&&[s[0]+'far',s[0]+'2'].find(k=>MODELS.at[k]);g.shade=n?model(n,...s[1]):null}return g.shade};
-// the shadows are redrawn on every other frame: map and matrix stay a pair, so nothing slides, and a third of the work goes away
-{const sm=R.shadowMap,draw=sm.render;let odd=0;sm.render=function(...a){if(!sm.autoUpdate&&!sm.needsUpdate||!a[0].length)return draw.apply(sm,a);if((odd^=1)===0&&sun.shadow.map&&!sm.needsUpdate)return;const was=[],off=sharks.filter(s=>s.g.visible&&!isBoss(s)&&Math.hypot(s.p.x-cam.position.x,s.p.z-cam.position.z)>(small?24:36));off.forEach(s=>s.g.visible=false);scene.traverseVisible(o=>{if(o.castShadow&&o.isMesh&&!o.isInstancedMesh){const s=shadeOf(o.geometry);if(s){was.push(o,o.geometry);o.geometry=s}}});draw.apply(sm,a);off.forEach(s=>s.g.visible=true);for(let i=0;i<was.length;i+=2)was[i].geometry=was[i+1]}}
+// what is hidden needs no new place in the world, and a pool with nothing in it needs no drawing
+{const O=T.Object3D.prototype,up=O.updateMatrixWorld;let pass=false;O.updateMatrixWorld=function(force){if(this===scene){pass=true;try{up.call(this,force)}finally{pass=false}}else if(!pass||this.visible)up.call(this,force);else this.matrixWorldNeedsUpdate=true};
+ const rb=R.renderBufferDirect;R.renderBufferDirect=function(c,s,g,m,o,q){if(!o.isInstancedMesh||o.count)rb.call(this,c,s,g,m,o,q)}}
+// the shadows are redrawn on every other frame, or every third on a phone that struggles: map and matrix stay a pair, so nothing slides, and a third of the work goes away
+{const sm=R.shadowMap,draw=sm.render;let odd=0;sm.render=function(...a){if(!sm.autoUpdate&&!sm.needsUpdate||!a[0].length)return draw.apply(sm,a);odd=(odd+1)%(small&&tier?3:2);if(odd!==1&&sun.shadow.map&&!sm.needsUpdate)return;const was=[],off=sharks.filter(s=>s.g.visible&&!isBoss(s)&&Math.hypot(s.p.x-cam.position.x,s.p.z-cam.position.z)>(small?24:36));off.forEach(s=>s.g.visible=false);scene.traverseVisible(o=>{if(o.castShadow&&o.isMesh&&!o.isInstancedMesh){const s=shadeOf(o.geometry);if(s){was.push(o,o.geometry);o.geometry=s}}});draw.apply(sm,a);off.forEach(s=>s.g.visible=true);for(let i=0;i<was.length;i+=2)was[i].geometry=was[i+1]}}
 // Car paint, chrome, lamps and dark glass mirror a made-up street: sky, a warm horizon with roofs, wet asphalt. 'gloss' says how strongly.
 // Paint also gets road dirt from the ground up and fine scratches, and dirt takes the shine away
 carM.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.vertexShader='attribute float gloss;varying float vG;varying vec3 vOp,vCw;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvG=gloss;vOp=position;vCw=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -2278,7 +2281,7 @@ const lens=(()=>{if(small||!R.capabilities.isWebGL2)return null;const V2=T.Vecto
  const run=(m,to)=>{quad.material=m;R.setRenderTarget(to);R.render(sc,cm)},sz=new V2;let W=0,H=0;
  return{on:true,draw(){R.getDrawingBufferSize(sz);if(sz.x!==W||sz.y!==H){W=sz.x;H=sz.y;const h=n=>[Math.max(1,W/n|0),Math.max(1,H/n|0)];main.setSize(W,H);ao.setSize(...h(2));g1.setSize(...h(4));g2.setSize(...h(4));aoM.uniforms.px.value.set(1/W,1/H);upM.uniforms.px.value.set(1/W,1/H);endM.uniforms.px.value.set(1/W,1/H);endM.uniforms.ap.value.set(2/W,2/H)}
   const auto=R.shadowMap.autoUpdate,y=Math.tan(cam.fov*Math.PI/360);aoM.uniforms.k.value.set(y*cam.aspect,y);N.nz.value=cam.near;N.fz.value=cam.far;endM.uniforms.t.value=time%10;R.setRenderTarget(main);R.render(scene,cam);R.shadowMap.autoUpdate=false;run(aoM,ao);run(upM,g1);for(let i=0;i<2;i++){blM.uniforms.A.value=g1.texture;blM.uniforms.d.value.set(4/W*(1+i),0);run(blM,g2);blM.uniforms.A.value=g2.texture;blM.uniforms.d.value.set(0,4/H*(1+i));run(blM,g1)}run(endM,null);R.shadowMap.autoUpdate=auto}}})();
-let prev=0,slow=0,tier=0;addEventListener('resize',size);size();
+let prev=0,slow=0,tier=0,hudOdd=0;addEventListener('resize',size);size();
 
 // The game gives up sharpness, then the film look, then shadows, one step at a time, as soon as it falls below about 54 frames a second
 // (45 for the harsher steps). It stops when three steps in a row brought nothing: then the picture is not what holds it back
@@ -2291,7 +2294,7 @@ function tick(dt){
  if(state==='play')step(dt);if(state!=='pause'&&!frozen())animate(dt);
  if(state==='menu'){const w=innerWidth>640?-1.6:0;cam.position.set(1.6+Math.sin(time*.3)*.2,1.35,13.2);cam.lookAt(1.3+w,2.35,6)}
  else if(state==='won'||state==='over'){me.hero.rotation.x=0;const a=time*.2;cam.position.set(P.p.x+Math.sin(a)*7,4,P.p.z+Math.cos(a)*7);cam.lookAt(P.p.x,2,P.p.z)}
- netTick(dt);sky.position.copy(cam.position);skyU.T.value=time;if(state!=='pause')weather(dt);envTick(dt);if(lens?.on)lens.draw();else R.render(scene,cam);pipDraw(dt);hud()}
+ netTick(dt);sky.position.copy(cam.position);skyU.T.value=time;if(state!=='pause')weather(dt);envTick(dt);if(lens?.on)lens.draw();else R.render(scene,cam);pipDraw(dt);if(!small||(hudOdd^=1))hud()}
 function boot(d){
  if(d?.wave>1){wave=clamp(d.wave|0,1,WAVES);kills=d.kills|0;$('sub').textContent=`O jogo foi atualizado. Você continua da onda ${wave}.`;$('go').textContent='Continuar'}
  // posed scene behind the title
