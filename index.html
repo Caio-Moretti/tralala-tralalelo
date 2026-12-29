@@ -311,8 +311,8 @@ const shadeOf=g=>{if(g.shade===undefined){const s=g.src,n=s&&[s[0]+'far',s[0]+'2
 // what is hidden needs no new place in the world, and a pool with nothing in it needs no drawing
 {const O=T.Object3D.prototype,up=O.updateMatrixWorld;let pass=false;O.updateMatrixWorld=function(force){if(this===scene){pass=true;try{up.call(this,force)}finally{pass=false}}else if(!pass||this.visible)up.call(this,force);else this.matrixWorldNeedsUpdate=true};
  const rb=R.renderBufferDirect;R.renderBufferDirect=function(c,s,g,m,o,q){if(!o.isInstancedMesh||o.count)rb.call(this,c,s,g,m,o,q)}}
-// the shadows are redrawn on every other frame, or every third on a phone that struggles: map and matrix stay a pair, so nothing slides, and a third of the work goes away
-{const sm=R.shadowMap,draw=sm.render;let odd=0;sm.render=function(...a){if(!sm.autoUpdate&&!sm.needsUpdate||!a[0].length)return draw.apply(sm,a);odd=(odd+1)%(small&&tier?3:2);if(odd!==1&&sun.shadow.map&&!sm.needsUpdate)return;const was=[],off=sharks.filter(s=>s.g.visible&&!isBoss(s)&&Math.hypot(s.p.x-cam.position.x,s.p.z-cam.position.z)>(small?24:36));off.forEach(s=>s.g.visible=false);scene.traverseVisible(o=>{if(o.castShadow&&o.isMesh&&!o.isInstancedMesh){const s=shadeOf(o.geometry);if(s){was.push(o,o.geometry);o.geometry=s}}});draw.apply(sm,a);off.forEach(s=>s.g.visible=true);for(let i=0;i<was.length;i+=2)was[i].geometry=was[i+1]}}
+// the shadows are redrawn on every other frame, or every third or fourth on a phone that struggles: map and matrix stay a pair, so nothing slides, and a third of the work goes away
+{const sm=R.shadowMap,draw=sm.render;let odd=0;sm.render=function(...a){if(!sm.autoUpdate&&!sm.needsUpdate||!a[0].length)return draw.apply(sm,a);odd=(odd+1)%(small&&tier?tier>1?4:3:2);if(odd!==1&&sun.shadow.map&&!sm.needsUpdate)return;const was=[],off=sharks.filter(s=>s.g.visible&&!isBoss(s)&&Math.hypot(s.p.x-cam.position.x,s.p.z-cam.position.z)>(small?tier>1?13:24:36));off.forEach(s=>s.g.visible=false);scene.traverseVisible(o=>{if(o.castShadow&&o.isMesh&&!o.isInstancedMesh){const s=shadeOf(o.geometry);if(s){was.push(o,o.geometry);o.geometry=s}}});draw.apply(sm,a);off.forEach(s=>s.g.visible=true);for(let i=0;i<was.length;i+=2)was[i].geometry=was[i+1]}}
 // Car paint, chrome, lamps and dark glass mirror a made-up street: sky, a warm horizon with roofs, wet asphalt. 'gloss' says how strongly.
 // Paint also gets road dirt from the ground up and fine scratches, and dirt takes the shine away
 carM.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.vertexShader='attribute float gloss;varying float vG;varying vec3 vOp,vCw;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvG=gloss;vOp=position;vCw=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -415,7 +415,9 @@ const MADE={},HOMES=new Map(),hk=(x,z)=>Math.round(x/BK)*1000+Math.round(z/BK);
 function building(x,z,w,d,h,open,like){
  if(like)h=like.h;const y0=open?TOP:0,H=h-y0,g=like?like.g:new T.BoxGeometry(w,H,d),u=g.attributes.uv,off=like?like.off:rnd(0,4)|0,look=like?like.look:Math.random()*4|0,X0=like?like.x:x,Z0=like?like.z:z;MADE[hk(x,z)]={x,z,h,g,off,look};
  if(!like)for(let f=0;f<6;f++){const a=f<2?d:w;for(let i=0;i<4;i++){const k=f*4+i;u.setXY(k,u.getX(k)*a/12+off*.25,u.getY(k)*H/13)}}
- const m=facades[look],q=mesh(g,[m,m,roof,open?plaster:roof,m,m]);q.position.set(x,y0+H/2,z);scene.add(q);far3.push(q);
+ // the four walls share one paint, so they are one drawing, not four
+ if(!like){const I=[...g.index.array];g.setIndex([...I.slice(0,12),...I.slice(24),...I.slice(12,24)]);g.clearGroups();g.addGroup(0,24,0);if(open){g.addGroup(24,6,1);g.addGroup(30,6,2)}else g.addGroup(24,12,1)}
+ const m=facades[look],q=mesh(g,open?[m,roof,plaster]:[m,roof]);q.position.set(x,y0+H/2,z);scene.add(q);far3.push(q);
  deco.push(b('#5d504c',[x,h+.3,z+d/2-.2],[w+.6,1,.7]),b('#5d504c',[x,h+.3,z-d/2+.2],[w+.6,1,.7]),b('#5d504c',[x+w/2-.2,h+.3,z],[.7,1,d]),b('#5d504c',[x-w/2+.2,h+.3,z],[.7,1,d]));
  if(!open)return;
  if(Math.random()<.5)deco.push(mo('tank',[x+rnd(-3,3),h,z+rnd(-3,3)],[0,rnd(0,3),0]));else deco.push(mo('rubble',[x+rnd(-3,3),h,z+rnd(-3,3)],[0,rnd(0,6),0],2.4));
@@ -667,7 +669,7 @@ let cover=[],lastHide=false;
 let roomT=0;const roomO=new T.Object3D(),roomC=new T.Color();
 function furnish(dt){if((roomT-=dt)>0)return;roomT=.4;const c=cam.position;
  for(const{q,near,list,late}of rooms){let n=0;if(!late||lastHide)for(const k of list)if(n<q.instanceMatrix.count&&Math.abs(k.x-c.x)<near&&Math.abs(k.z-c.z)<near){roomO.position.copy(k.p);roomO.rotation.set(0,k.a,0);roomO.updateMatrix();q.setMatrixAt(n,roomO.matrix);q.setColorAt(n++,roomC.set(k.tone))}q.count=n;q.instanceMatrix.needsUpdate=q.instanceColor.needsUpdate=true}
- const D=small?130:190;for(const m of far3){const p=m.at||m.position;const l=Math.hypot(p.x-c.x,p.z-c.z);m.visible=l<D;if(m.lod&&l<D){const z=l*cam.fov/62;m.geometry=m.lod[z<62?0:z<125?1:2]}}
+ const D=small?tier>1?100:130:190;for(const m of far3){const p=m.at||m.position;const l=Math.hypot(p.x-c.x,p.z-c.z);m.visible=l<D;if(m.lod&&l<D){const z=l*cam.fov/62;m.geometry=m.lod[z<62?0:z<125?1:2]}}
  let n=0;const G=small?50:75,A=glassI.instanceMatrix;for(const h of houses)if(Math.abs(h.x0+6-c.x)<G&&Math.abs(h.z0+6-c.z)<G)for(const k of h.panes)if(!k.gone&&n<A.count)glassI.setMatrixAt(n++,glassM.makeScale(k.x1-k.x0,k.y1-k.y0,k.z1-k.z0).setPosition((k.x0+k.x1)/2,(k.y0+k.y1)/2,(k.z0+k.z1)/2));glassI.count=n;A.needsUpdate=true}
 // window panes are instances too: a broken one is left out
 const paneM=new T.MeshPhongMaterial({color:'#9fc4cc',transparent:true,opacity:.2,shininess:120,specular:'#ffffff',depthWrite:false});
@@ -1285,8 +1287,10 @@ const GATE=V(0,0,-38+PZ);
 function sieging(q,U,hidden,dt){if(!q.gate||U.lure)return false;q.mad=Math.max(0,(q.mad||0)-dt);if(!hidden&&gap(U.p,q.p)<(q.squad?8:15)&&Math.abs(U.p.y-q.p.y)<(q.kind==='sky'?12:3))q.mad=Math.max(q.mad,q.squad?3:5);return q.guard=den.hp>0&&!(q.mad>0)&&placeOf(q.p)<0}
 const atGate=q=>q.gate&&q.guard&&!(q.net>0)&&Math.abs(q.p.x)<13&&q.p.z<-32.5+PZ&&q.p.z>-45+PZ,beat=q=>V(q.gate.x+Math.sin(time*1.3+q.ph)*.7,0,q.gate.z+Math.cos(time*1.1+q.ph)*.5);
 // the plant's life, on every screen; only the host takes it away. A few attackers need over a minute, a full squad about 45 seconds
+// their shots at it are only for show, so one of them fires at a time
+let siege=0;
 function plantTick(dt){if(hosting()&&den.hp>0){const n=guardsOf(wave),at=sharks.filter(atGate);den.hp=Math.max(0,den.hp-Math.min(at.length,n)*dt*(1.1+.12*n)/n);
-  for(const q of at)if((q.hew=(q.hew||rnd(0,1))-dt)<=0){q.hew=rnd(.8,1.3);if(q.low)q.slam=.3;else{const t=q.tg;q.tg={p:V(q.p.x*.6,.6,-43)};q.g.updateMatrixWorld();for(let i=0;i<2;i++)bullet(q,V(i?1.2:-1.2,.05,2),20,.05);q.tg=t}}}
+  for(const q of at)if((q.hew=(q.hew||rnd(0,1))-dt)<=0){q.hew=rnd(.8,1.3);if(q.low)q.slam=.3;else if(!(time<siege&&time>siege-2)){siege=time+.8;const t=q.tg;q.tg={p:V(q.p.x*.6,.6,-43)};q.g.updateMatrixWorld();bullet(q,V(Math.random()<.5?1.2:-1.2,.05,2),20,.05);q.tg=t}}}
  const near=nearby(GATE)*(P.p.y<50?1:.3);
  if(den.hp>den.last)den.last=den.hp;
  if(den.hp<den.last-.25&&den.hp>0){den.last=den.hp;if(!(time<den.bump)){den.bump=time+.45;puff(V(rnd(-3.5,3.5),rnd(.6,2.6),-42+PZ),['#8b7f72','#ffcf7a','#c9c1b2'],7,3,.12);tone(120,50,.12,.3*near,'triangle');hiss(.09,1500,.2*near)}
@@ -1411,6 +1415,8 @@ function shoot(){
   if(M.twin&&!w.dual)ray(from.clone().addScaledVector(side,-.35),e.clone(),mz.clone().addScaledVector(side,-.55),w,1)}
  if(a.m<=0)reload();
 }
+// the Tralaleros take turns: after one opens fire the others wait, however many they are
+let volley=0;
 // a gun that sticks out through a wall does not fire: the way from the body to its mouth has to be clear
 function bullet(s,loc,sp,spread){if(bullets.length>=500)return;const p=loc.clone().applyMatrix4(s.g.matrixWorld),t=s.tg.p.clone();if(!sees(V(s.p.x,p.y,s.p.z),p,s.kind==='boss'))return;t.y+=1.1;const d=t.sub(p).normalize().add(V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(spread)).normalize();d.multiplyScalar(sp);const h=s.low?4:s.kind==='boss'?9:5;bullets.push({p,v:d,t:5,d:h});tell(['b',...arr(p),...arr(d),h])}
 
@@ -1624,7 +1630,7 @@ function bang(q,sp,at){if(sp<11||q.knock>time)return;q.knock=time+.7;let off=q.o
  hurtCar(q,(sp-7)*2.5)}
 function carsTick(dt){wheelTick(dt);dashTick(dt);burnTick(dt);for(const q of cars){if(P.car!==q&&q.by){if(!mates.has(q.by))q.by=0;const k=1-Math.exp(-12*dt);q.p.lerp(q.to,k);q.yaw+=Math.atan2(Math.sin(q.ty-q.yaw),Math.cos(q.ty-q.yaw))*k}q.m.rotation.y=q.yaw;
   const K=q.k,a=Math.abs(Math.sin(q.yaw)),b=Math.abs(Math.cos(q.yaw)),w=K.w*b+K.l*a,l=K.w*a+K.l*b,k=q.box,used=P.car===q||q.by>0;k.x0=q.p.x-w;k.x1=q.p.x+w;k.z0=q.p.z-l;k.z1=q.p.z+l;k.off=used;q.h.visible=!used&&!(q.off&1536)&&state!=='menu';q.h.scale.setScalar((K===RIDES.moto?1.7:2.9)+Math.sin(time*3)*.12);
-  q.m.visible=Math.abs(q.p.x-cam.position.x)<130&&Math.abs(q.p.z-cam.position.z)<130;if(!q.m.visible||!(dt>0))continue;if(!small){const n=q.far,l=Math.hypot(q.p.x-cam.position.x,q.p.z-cam.position.z),f=l>(n?30:34)?l>(n>1?66:72)?2:1:0;if(f!==n){q.far=f;q.wheels.forEach(w=>w.geometry=model(K.wheel+(f?'2':'')));q.skin.geometry=model(K.body+(f>(K===RIDES.car?1:0)?'2':''),CARS[q.i][3])}}
+  const fr=small&&tier>1?70:130;q.m.visible=Math.abs(q.p.x-cam.position.x)<fr&&Math.abs(q.p.z-cam.position.z)<fr;if(!q.m.visible||!(dt>0))continue;if(!small){const n=q.far,l=Math.hypot(q.p.x-cam.position.x,q.p.z-cam.position.z),f=l>(n?30:34)?l>(n>1?66:72)?2:1:0;if(f!==n){q.far=f;q.wheels.forEach(w=>w.geometry=model(K.wheel+(f?'2':'')));q.skin.geometry=model(K.body+(f>(K===RIDES.car?1:0)?'2':''),CARS[q.i][3])}}
   // wheels turn with the distance covered, the front ones steer, the body leans
   const go=(q.p.x-q.lx)*Math.sin(q.yaw)+(q.p.z-q.lz)*Math.cos(q.yaw),yr=clamp(Math.atan2(Math.sin(q.yaw-q.ly),Math.cos(q.yaw-q.ly))/dt,-3,3),e=1-Math.exp(-9*dt);q.lx=q.p.x;q.lz=q.p.z;q.ly=q.yaw;if(Math.abs(go)<4)q.spin+=go/K.wr;q.steer+=((used?yr*.22*(go<0?-1:1):0)-q.steer)*e;
   let roll=0,tip=0,bump=0;K.at.forEach(([x,,z],i)=>{const L=x<0;q.wheels[i].rotation.y=(L?Math.PI:0)+(z>0?q.steer:0);q.wheels[i].rotation.x=L?-q.spin:q.spin;if(q.off>>i&1){roll-=Math.sign(x)*.075;tip+=Math.sign(z)*.05}else if(q.off>>5+i&1){roll-=Math.sign(x)*.025;tip+=Math.sign(z)*.015}});
@@ -1752,9 +1758,9 @@ function step(dt){if(P.picks>0&&rest>0&&!sheet&&!P.down&&!P.car)offer();if(froze
   q.v.lerp(to,1-Math.exp(-4*dt));q.p.addScaledVector(q.v,dt).addScaledVector(q.kb,dt);q.kb.multiplyScalar(Math.exp(-5*dt));q.p.y+=(G-q.p.y)*(1-Math.exp(-7*dt));q.walk+=q.v.length()*dt;
   if(big)pushOut(q.p,2.6,0,true);else{if(!B&&!(sky&&q.p.y>4))shove(q,girth(q));pushOut(q.p,B?.9*q.s:1.3*q.s,B,!B);for(const u of sharks)if(u!==q&&!u.low&&u.kind!=='boss'){const x=q.p.x-u.p.x,z=q.p.z-u.p.z,n=Math.hypot(x,z)||1;if(n<3.4){q.p.x+=x/n*(3.4-n)*dt*4;q.p.z+=z/n*(3.4-n)*dt*4}}}
   // attacks: a machine gun burst, often with lightning charging in the mouth at the same time
-  if((q.cool-=dt)<=0&&see&&!q.guard&&(d2<34||big)){const rage=big&&q.hp<q.max*.5;q.burst=big?(rage?48:36):6+Math.min(5,wave>>2);q.bt=.3;q.cool=big?rnd(3.2,4.2):rnd(2.2,3.4);
+  if((q.cool-=dt)<=0&&see&&!q.guard&&(d2<34||big)&&(big||time>volley||time<volley-2)){if(!big)volley=time+.9;const rage=big&&q.hp<q.max*.5;q.burst=big?(rage?16:12):3+(wave>9);q.bt=.3;q.cool=big?rnd(3.4,4.4):rnd(3.2,4.8);
    if(big||Math.random()<.35){q.charge=big?1.7:1.5;const n=big?(rage?7:4):1;for(let i=0;i<n;i++){const x=U.p.x+(i?rnd(-9,9):0),z=U.p.z+(i?rnd(-9,9):0);aimRing(x,z,big?3:2.1,q.charge,q,big?20:9)}tone(200,1400,q.charge,.05,'sawtooth')}}
-  if(q.burst>0&&(q.bt-=dt)<=0){q.bt=big?.05:.1;q.burst--;q.g.updateMatrixWorld();bullet(q,V(big?rnd(-1.8,1.8):q.burst%2?1.2:-1.2,.05,2),big?22:19+wave*.25,big?.11:.045);if(!big||q.burst%2)hiss(.06,2400,big?.05:.06)}
+  if(q.burst>0&&(q.bt-=dt)<=0){q.bt=big?.1:.16;q.burst--;q.g.updateMatrixWorld();bullet(q,V(big?rnd(-1.8,1.8):q.burst%2?1.2:-1.2,.05,2),big?22:19+wave*.25,big?.11:.045);if(!big||q.burst%2)hiss(.06,2400,big?.05:.06)}
   q.charge=Math.max(0,q.charge-dt);
  }}
  for(const r of rings){r.t-=dt;r.g.d.scale.setScalar(clamp(1-r.t/r.l,.01,1));if(r.t<=0){scene.remove(r.g);if(r.off)continue;if(r.owner.hp>0&&den.saved)for(const a of crewB)if(Math.hypot(a.p.x-r.x,a.p.z-r.z)<r.r&&Math.abs(a.p.y-r.g.position.y)<2.6&&(a.p.y>50||!roofed(a.p.x,a.p.z)))crewHurt(a,Math.min(r.dmg===STOMP?70:r.dmg===SLASH?45:r.dmg,70));if(r.owner.hp>0&&r.bat){hiss(.5,700,.6);tone(110,35,.4,.4,'sine');if(!calm)shake=Math.max(shake,.12*r.r*clamp(1.4-Math.hypot(P.p.x-r.x,P.p.z-r.z)/30,.1,1));puff(V(r.x,r.g.position.y+.14,r.z),['#8b7f72','#d9a86a','#fff4e2'],8*r.r,2.4*r.r,.3);r.owner.slam=.45;if(r.dmg===SLASH)slash(r.owner,r);if(Math.hypot(P.p.x-r.x,P.p.z-r.z)<r.r&&(r.dmg===STOMP?P.p.y-r.g.position.y<1.1&&P.p.y-r.g.position.y>-1:P.p.y<2.6&&!roofed(P.p.x,P.p.z))&&open1(V(r.x,r.g.position.y+1,r.z))){const q=shield();if(q){unbar(q,true);say('A barreira salvou você!')}else{if(r.dmg===STOMP)stomped();else ouch(r.dmg===SLASH?35:r.dmg);if(!P.down&&r.dmg===SLASH)flung(r.owner.p);else if(!P.down){const x=P.p.x-r.x,z=P.p.z-r.z,l=Math.hypot(x,z)||1;P.v.x+=x/l*12;P.v.z+=z/l*12;P.v.y=5;P.air=true}}}}
@@ -2286,7 +2292,7 @@ let prev=0,slow=0,tier=0,hudOdd=0;addEventListener('resize',size);size();
 // The game gives up sharpness, then the film look, then shadows, one step at a time, as soon as it falls below about 54 frames a second
 // (45 for the harsher steps). It stops when three steps in a row brought nothing: then the picture is not what holds it back
 const EZ={hold:3,last:0,idle:0};
-function ease(gap){slow=slow*.97+Math.min(gap,40)*.03;if((EZ.hold-=gap/1000)>0||tier>4||slow<(tier<2?18.5:22))return;EZ.idle=EZ.last&&slow>EZ.last*.95?EZ.idle+1:0;if(EZ.idle>2)return;EZ.last=slow;tier++;EZ.hold=1.5;
+function ease(gap){slow=slow*.97+Math.min(gap,40)*.03;if((EZ.hold-=gap/1000)>0||tier>4||slow<(tier<(small?4:2)?18.5:22))return;EZ.idle=EZ.last&&slow>EZ.last*.95?EZ.idle+1:0;if(EZ.idle>2)return;EZ.last=slow;tier++;EZ.hold=1.5;
  if(tier===2&&lens)lens.on=false;else if(tier===5)sun.castShadow=false;else R.setPixelRatio(Math.max(.6,R.getPixelRatio()*.82))}
 function frame(t){const gap=t-prev;if(state==='play'&&gap<250)ease(gap);const dt=Math.min(.04,(t-prev)/1000||0);prev=t;requestAnimationFrame(frame);tick(dt)}
 function tick(dt){
