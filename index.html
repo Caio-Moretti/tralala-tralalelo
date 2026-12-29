@@ -1259,13 +1259,13 @@ function blast(p,ghost,dmg=170,R=7.5){const loud=clamp(1.3-p.distanceTo(P.p)/70,
 const center=s=>s.p.clone().setY(s.p.y+(s.low?1.2*s.s:0));
 function fresh(){P.slots=[HAND];P.up={};P.xp=0;P.lv=1;P.picks=P.gifts=0;retune();P.own=OWN();P.gear={};P.gun=HAND;P.nades=0;P.kits=1;P.gas=0}
 function begin(n,list){if(P.hide)comeOut(true);wipe();if(sheet)closeSheet();P.down=false;P.rev=0;P.safe=1.5;bars.slice().forEach(unbar);nades.forEach(q=>scene.remove(q.m));nades=[];bits=[];shells.forEach(q=>scene.remove(q.m));shells=[];if(n===1){mendWalls();reglaze();broken.clear();for(const q of[holeI,smashI,scorchI,splatI])q.n=q.count=0;carReset();denReset();if(hosting()){hideDen();say2(denMsg())}}P.pass=null;if(P.car)leaveCar();P.punch=P.fill=P.turbo=P.floor=P.steady=P.fly=P.climb=0;P.vault=null;P.nades=n>1?Math.max(3,P.nades):P.nades;P.kits=Math.max(1,P.kits);P.bar=P.loud=0;if(!P.own[P.gun])P.gun=P.slots[0];dress();wave=n;P.p.set(net.on?(net.id-2.5)*2.2:0,0,12);P.v.set(0,0,0);P.hp=M.hp;P.rel=P.cool=P.swing=0;P.calm=9;P.ammo=GUNS.map(w=>({m:magOf(w),r:w.res}));yaw=Math.PI;pitch=.1;startWave(list)}
-// every wave has an exact number of enemies. The first is the Tralaleros' own: 25 of them, 6 zombies and Siren Head. The giant king stays on his crown until wave 15, when he jumps down. Then 15, and 5 more each time
-const waveSize=n=>n===1?32:5+5*n,guardsOf=n=>Math.min(9,2+(n>>1));
+// every wave has an exact number of enemies. The first is the Tralaleros' own: 10 of them, 6 zombies and Siren Head. The giant king stays on his crown until wave 15, when he jumps down. Then 15, and 5 more each time
+const waveSize=n=>n===1?17:5+5*n,guardsOf=n=>Math.min(9,2+(n>>1));
 function startWave(list){carReset(true);if(net.duel)return duelStart();
  if(den.saved&&wave>1)gift();if(den.saved)crewFull();rest=0;spawnT=1.6;todo=[];if(P.down)getUp(60);
  stock();const N=waveSize(wave);const z=()=>'z'+(Math.random()*3|0),many=(n,f)=>{for(let i=0;i<n;i++)todo.push(f(i))},horde=n=>many(n,i=>i%5===4?'z6':wave>2&&i%6===2?'z3':wave>3&&i%6===5?'z4':z());
  // two of the first wave, a zombie and a Tralalero, are the squad at the plant
- if(wave===1){many(24,i=>i%5===4?'sky':'normal');horde(5);todo.sort(()=>Math.random()-.5);todo.unshift('z5');addT=9;say('Onda 1','25 Tralaleros, 6 zumbis e o Siren Head! Você está sem arma: siga as luzes amarelas',true)}
+ if(wave===1){many(9,i=>i%5===4?'sky':'normal');horde(5);todo.sort(()=>Math.random()-.5);todo.unshift('z5');addT=9;say('Onda 1','10 Tralaleros, 6 zumbis e o Siren Head! Você está sem arma: siga as luzes amarelas',true)}
  else if(wave===5){todo=['tung'];many(3,()=>'pt');many(7,i=>i%2?'sky':'normal');horde(N-11-guardsOf(wave));addT=9;say('Onda 5','Chefão: Tung Tung Sahur. O bastão mata com um golpe só. Saia do círculo vermelho',true)}
  else if(wave===10){todo=['capu','tung'];many(3,()=>'pt');many(18,i=>['normal','sky','fast','sky','tank'][i%5]);horde(N-23-guardsOf(wave));addT=12;say('Onda 10','Dois chefões! Cappuccino Assassino e Tung Tung Sahur. Fuja da catanada!',true)}
  else if(wave===WAVES)huntStart();
