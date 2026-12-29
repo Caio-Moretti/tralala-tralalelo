@@ -144,7 +144,7 @@ body:not(.playing) .hud,body:not(.playing) #touch{visibility:hidden}
 <p id="neterr" role="alert"></p>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="models.js?v=21"></script>
+<script src="models.js?v=22"></script>
 <script>
 if(!window.THREE){document.getElementById('sub').textContent='Não consegui carregar o 3D. Confira a internet e recarregue a página.';document.getElementById('go').hidden=true}
 else{
@@ -299,12 +299,16 @@ function bake(list){
  const g=new T.BufferGeometry();for(const[a,b]of[['position',P],['normal',N],['color',C]])g.setAttribute(a,new T.BufferAttribute(b,3));g.setIndex(new T.BufferAttribute(I,1));return g;
 }
 // what stands in the street of one block: as it is, with light models for far away, and the same without the small things for one almost
-// lost in the fog. The last two share their data, small things at the end. Normals take a third of the room
-const TINY=/^(grass|rubble|aircon|hydrant|barrel|balcony)/;
+// lost in the fog. The last two share their data, small things at the end, and so does what throws the shadow. Normals take a third of the room
+const TINY=/^(aircon|hydrant|barrel|balcony)/,FLAT=/^(grass|rubble)/,LITE={carbody2:'carbody3',bumper:'bumper3',hood:'hood3'};
 function street(list){
  const thin=g=>{const a=g.attributes.normal.array,n=a.length/3,b=new Int8Array(n*4);for(let i=0;i<n;i++)for(let k=0;k<3;k++)b[i*4+k]=Math.round(a[i*3+k]*127);g.setAttribute('normal',new T.BufferAttribute(b,4,true));return g};
- const light=q=>{const s=q.geo.src;return s&&MODELS.at[s[0]+'2']?{...q,geo:model(s[0]+'2',...s[1])}:q},tiny=q=>!!q.geo.src&&TINY.test(q.geo.src[0]),big=list.filter(q=>!tiny(q)).map(light),far=thin(bake([...big,...list.filter(tiny).map(light)])),fog=new T.BufferGeometry();
- for(const k in far.attributes)fog.setAttribute(k,far.attributes[k]);fog.setIndex(far.index);fog.setDrawRange(0,big.reduce((n,q)=>n+(q.geo.index||q.geo.attributes.position).count,0));return[thin(bake(list)),far,fog]}
+ const light=q=>{const s=q.geo.src,n=s&&(LITE[s[0]]||s[0]+'2');return s&&MODELS.at[n]?{...q,geo:model(n,...s[1])}:q},sz=new T.Vector3(),rank=q=>{const s=q.geo.src;if(s)return FLAT.test(s[0])?2:TINY.test(s[0])?1:0;const a=sz.setFromMatrixScale(q.m).toArray().map(Math.abs).sort((x,y)=>x-y);return q.geo.type==='BoxGeometry'&&a[1]<.16?1:0};
+ const by=[[],[],[]];for(const q of list)by[rank(q)].push(light(q));const far=thin(bake(by.flat())),len=l=>l.reduce((n,q)=>n+(q.geo.index||q.geo.attributes.position).count,0),part=n=>{const g=new T.BufferGeometry();for(const k in far.attributes)g.setAttribute(k,far.attributes[k]);g.setIndex(far.index);g.setDrawRange(0,n);return g};
+ const all=[thin(bake(list)),far,part(len(by[0]))],s=part(len(by[0])+len(by[1]));all.forEach(g=>g.shade=s);return all}
+// shadows are drawn from the light models: only for that pass, everything that has one trades places with it
+const shadeOf=g=>{if(g.shade===undefined){const s=g.src,n=s&&[s[0]+'far',s[0]+'2'].find(k=>MODELS.at[k]);g.shade=n?model(n,...s[1]):null}return g.shade};
+{const sm=R.shadowMap,draw=sm.render;sm.render=function(...a){if(!sm.autoUpdate&&!sm.needsUpdate||!a[0].length)return draw.apply(sm,a);const was=[],off=sharks.filter(s=>s.g.visible&&!isBoss(s)&&Math.hypot(s.p.x-cam.position.x,s.p.z-cam.position.z)>(small?24:36));off.forEach(s=>s.g.visible=false);scene.traverseVisible(o=>{if(o.castShadow&&o.isMesh&&!o.isInstancedMesh){const s=shadeOf(o.geometry);if(s){was.push(o,o.geometry);o.geometry=s}}});draw.apply(sm,a);off.forEach(s=>s.g.visible=true);for(let i=0;i<was.length;i+=2)was[i].geometry=was[i+1]}}
 // Car paint, chrome, lamps and dark glass mirror a made-up street: sky, a warm horizon with roofs, wet asphalt. 'gloss' says how strongly.
 // Paint also gets road dirt from the ground up and fine scratches, and dirt takes the shine away
 carM.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.vertexShader='attribute float gloss;varying float vG;varying vec3 vOp,vCw;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvG=gloss;vOp=position;vCw=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -1505,7 +1509,7 @@ function bang(q,sp,at){if(sp<11||q.knock>time)return;q.knock=time+.7;let off=q.o
  hurtCar(q,(sp-7)*2.5)}
 function carsTick(dt){wheelTick(dt);dashTick(dt);burnTick(dt);for(const q of cars){if(P.car!==q&&q.by){if(!mates.has(q.by))q.by=0;const k=1-Math.exp(-12*dt);q.p.lerp(q.to,k);q.yaw+=Math.atan2(Math.sin(q.ty-q.yaw),Math.cos(q.ty-q.yaw))*k}q.m.rotation.y=q.yaw;
   const K=q.k,a=Math.abs(Math.sin(q.yaw)),b=Math.abs(Math.cos(q.yaw)),w=K.w*b+K.l*a,l=K.w*a+K.l*b,k=q.box,used=P.car===q||q.by>0;k.x0=q.p.x-w;k.x1=q.p.x+w;k.z0=q.p.z-l;k.z1=q.p.z+l;k.off=used;q.h.visible=!used&&!(q.off&1536)&&state!=='menu';q.h.scale.setScalar((K===RIDES.moto?1.7:2.9)+Math.sin(time*3)*.12);
-  q.m.visible=Math.abs(q.p.x-cam.position.x)<130&&Math.abs(q.p.z-cam.position.z)<130;if(!q.m.visible||!(dt>0))continue;if(!small&&K===RIDES.car){const n=q.far,l=Math.hypot(q.p.x-cam.position.x,q.p.z-cam.position.z),f=l>(n?30:34)?l>(n>1?66:72)?2:1:0;if(f!==n){q.far=f;q.wheels.forEach(w=>w.geometry=model(f?'wheel2':'wheel'));q.skin.geometry=model(f>1?'carbody2':'carbody',CARS[q.i][3])}}
+  q.m.visible=Math.abs(q.p.x-cam.position.x)<130&&Math.abs(q.p.z-cam.position.z)<130;if(!q.m.visible||!(dt>0))continue;if(!small){const n=q.far,l=Math.hypot(q.p.x-cam.position.x,q.p.z-cam.position.z),f=l>(n?30:34)?l>(n>1?66:72)?2:1:0;if(f!==n){q.far=f;q.wheels.forEach(w=>w.geometry=model(K.wheel+(f?'2':'')));q.skin.geometry=model(K.body+(f>(K===RIDES.car?1:0)?'2':''),CARS[q.i][3])}}
   // wheels turn with the distance covered, the front ones steer, the body leans
   const go=(q.p.x-q.lx)*Math.sin(q.yaw)+(q.p.z-q.lz)*Math.cos(q.yaw),yr=clamp(Math.atan2(Math.sin(q.yaw-q.ly),Math.cos(q.yaw-q.ly))/dt,-3,3),e=1-Math.exp(-9*dt);q.lx=q.p.x;q.lz=q.p.z;q.ly=q.yaw;if(Math.abs(go)<4)q.spin+=go/K.wr;q.steer+=((used?yr*.22*(go<0?-1:1):0)-q.steer)*e;
   let roll=0,tip=0,bump=0;K.at.forEach(([x,,z],i)=>{const L=x<0;q.wheels[i].rotation.y=(L?Math.PI:0)+(z>0?q.steer:0);q.wheels[i].rotation.x=L?-q.spin:q.spin;if(q.off>>i&1){roll-=Math.sign(x)*.075;tip+=Math.sign(z)*.05}else if(q.off>>5+i&1){roll-=Math.sign(x)*.025;tip+=Math.sign(z)*.015}});

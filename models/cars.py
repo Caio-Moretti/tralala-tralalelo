@@ -558,5 +558,8 @@ def motowheel():
 def build():
     for f, ao in ((carbody, .55), (carglass, 0), (carsteer, .2), (wheel, .4), (bumper, .4), (hood, .3), (cardoor, .3), (spoiler, 0), (armored, .6), (armorwheel, .4), (moto, .5), (motowheel, .3)):
         model(f.__name__, finish(f()), ao, .6)
+    # wrecks in the street, far away
+    for n, t in (('carbody', 1300), ('bumper', 260), ('hood', 260)):
+        simpler(n, n + '3', t)
     for n, t in (('carbody', 4200), ('wheel', 520), ('moto', 6500), ('motowheel', 900), ('armored', 6500), ('armorwheel', 900)):
         simpler(n, n + '2', t)

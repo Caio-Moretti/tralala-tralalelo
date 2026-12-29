@@ -448,6 +448,6 @@ def build():
         model(n, f(), ao, d)
     treemodel('tree')
     treemodel('tree2', leaves=170, seg=0)
-    # lighter versions for phones
-    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300), ('crown', 2600), ('banner', 420)):
+    # lighter versions for phones and for far away
+    for n, t in (('car', 2600), ('barrel', 500), ('fountain', 1500), ('tower', 2400), ('reactor', 5200), ('dumpster', 900), ('lamp', 420), ('tank', 700), ('hydrant', 360), ('jersey', 150), ('awning', 420), ('balcony', 300), ('crown', 2600), ('banner', 420), ('aircon', 420), ('rubble', 240)):
         simpler(n, n + '2', t)
