@@ -1107,10 +1107,13 @@ function stand(p,{walls}){const c=cell(p);if(!walls[c])return c;const i=c%GN,j=c
 const wave0=new Int32Array(GN*GN+99);
 function field(ps,map){const{walls,dist}=map;dist.fill(9999);let n=0;for(const p of ps){const k=stand(p,map);if(dist[k]){dist[k]=0;wave0[n++]=k}}
  for(let h=0;h<n;h++){const k=wave0[h],i=k%GN,w=walls[k],l=dist[k]+1;for(let s=0;s<4;s++){if(s===0?i===0:s===1?i===GN-1:s===2?k<GN:k>=GN*(GN-1))continue;const c=s===0?k-1:s===1?k+1:s===2?k-GN:k+GN;if((!walls[c]||w)&&dist[c]>l){dist[c]=l;if(n<wave0.length)wave0[n++]=c}}}}
-function route(p,{walls,dist}=doors){const c=cell(p),i=c%GN,j=c/GN|0;let bd=9999,bi=i,bj=j;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const x=i+u,y=j+v;if(x<0||y<0||x>=GN||y>=GN||(u&&v&&(walls[j*GN+x]||walls[y*GN+i])))continue;const q=dist[y*GN+x]+(u&&v?.4:0);if(q<bd&&(!walls[c]||free(p,x,y))){bd=q;bi=x;bj=y}}const to=V((bi+.5)*CELL-HALF,0,(bj+.5)*CELL-HALF);to.far=bd>=9999;return to}
+function route(p,{walls,dist}=doors){const c=cell(p),i=c%GN,j=c/GN|0;let bd=9999,bi=i,bj=j;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const x=i+u,y=j+v;if(x<0||y<0||x>=GN||y>=GN||(u&&v&&(walls[j*GN+x]||walls[y*GN+i])))continue;const q=dist[y*GN+x]+(u&&v?.4:0);if(q<bd&&(!walls[c]||free(p,x,y))){bd=q;bi=x;bj=y}}
+ // squeezed between a parked car and a wall every cell around counts as blocked: head for the closest open one a bit further out
+ if(bd>=9999&&walls[c]){let bl=99;for(let v=-3;v<4;v++)for(let u=-3;u<4;u++){const x=i+u,y=j+v,k=y*GN+x;if(x<0||y<0||x>=GN||y>=GN||walls[k]||dist[k]>=9999)continue;const l=Math.hypot(u,v);if(l<bl&&free(p,x,y)){bl=l;bd=dist[k];bi=x;bj=y}}}
+ const to=V((bi+.5)*CELL-HALF,0,(bj+.5)*CELL-HALF);to.far=bd>=9999;return to}
 
 // ---------- game state
-const BOSS={boss:'Tralalero Tralala gigante',tung:'Tung Tung Sahur',pata:'Brr Brr Patapim',z5:'Siren Head',capu:'Cappuccino Assassino',hunt:'Six Seven gigante'},BOSST={boss:'Ele voa e chuta com as três pernas',tung:'Bastão derruba com um golpe',pata:'5 armas atirando sem parar',z5:'O grito dele derruba todo mundo',capu:'A catanada joga você muito longe',hunt:'Esconda-se! Se ele achar você, acabou'},isBoss=q=>!!BOSS[q.kind],tall=q=>q.low?(q.kind==='pt'?2.95:q.kind==='z5'?3.2:q.kind==='hunt'?3.1:2.1)*q.s:1.2*q.s;
+const BOSS={boss:'Tralalero Tralala gigante',tung:'Tung Tung Sahur',pata:'Brr Brr Patapim',z5:'Siren Head',capu:'Cappuccino Assassino',hunt:'Six Seven gigante'},BOSST={boss:'Ele voa, morde, chuta, solta raio e cospe fogo',tung:'Bastão derruba com um golpe',pata:'5 armas atirando sem parar',z5:'O grito dele derruba todo mundo',capu:'A catanada joga você muito longe',hunt:'Esconda-se! Se ele achar você, acabou'},isBoss=q=>!!BOSS[q.kind],tall=q=>q.low?(q.kind==='pt'?2.95:q.kind==='z5'?3.2:q.kind==='hunt'?3.1:2.1)*q.s:1.2*q.s;
 let state='menu',wave=1,sharks=[],todo=[],spawnT=0,rest=0,kills=0,time=0,navT=0,msgT=0,shake=0,yaw=0,pitch=.08,boss=null,addT=0,hitT=0;
 const P={slots:[HAND],up:{},xp:0,lv:1,picks:0,hand:false,p:V(0,0,12),v:V(),hp:100,gun:HAND,cool:0,rel:0,calm:9,flash:0,swing:0,step:0,air:false,ammo:[],own:OWN(),gear:{},nades:0,kits:1,bar:0,loud:0,down:false,rev:0,safe:0,shot:0,punch:0,ads:0,fp:false,gas:0,car:null,pass:null,passYaw:0,fill:0,fillq:null,climb:0,turbo:0,vault:null,floor:0,steady:0};
 const keys=new Set();let fire=false,stick=null,look=null,trig=null,locked=false,edge=0;
@@ -1332,11 +1335,49 @@ function spawn(kind){
 const ALT=7.4;
 function swoop(q,U){const d=Math.hypot(U.p.x-q.p.x,U.p.z-q.p.z)||1,x=clamp(U.p.x+(U.v?.x||0)*.3,3-HALF,HALF-3),z=clamp(U.p.z+(U.v?.z||0)*.3,3-HALF,HALF-3),t=clamp(2.2+d/18,2.5,3.6),D=V(x-q.p.x,0,z-q.p.z).normalize(),on=Math.max(1,Math.min(9,rayBox(V(x,1.7,z),D,11)-2));
  jumpTo(q,x+D.x*on,z+D.z*on,t,0);Object.assign(q.leap,{mx:x,mz:z,low:1.75*q.s+.5});q.burst=0;aimRing(x,z,2.4,t/2,q,12,true);tone(900,240,t/2,.13,'sawtooth')}
+// The king fights everywhere, not only in the square: he walks after you, charges and bites, breathes fire, calls lightning,
+// flies over the roofs shooting down, and falls on you with a kick that also breaks walls. All of it runs on the host
+const FLY=21,SNAP=.5,BREATH=3,mouth=q=>{q.g.updateMatrixWorld();return V(0,-.3,2.3).applyMatrix4(q.g.matrixWorld)};
+// a free piece of street near somebody, with a clear view of them if there is one
+function perch(p,lo,hi,y){let b=null,bs=-1;const eye=V(p.x,p.y+1.2,p.z);for(let i=0;i<14;i++){const a=rnd(0,TAU),l=rnd(lo,hi),x=clamp(p.x+Math.sin(a)*l,6-HALF,HALF-6),z=clamp(p.z+Math.cos(a)*l,6-HALF,HALF-6),c=V(x,0,z),k=(streets[cell(c)]?0:2)+(sees(c.setY(y),eye)?3:0)+Math.random();if(k>bs){bs=k;b=V(x,0,z)}}return b}
+function royal(q,U,dt){const rage=q.hp<q.max*.5,deep=U.p.y>50,at=deep?D[0].door:U.p,d=gap(at,q.p)||1,eye=V(at.x,at.y+1.2,at.z),fly=q.fly>0,foot=2.1*q.s,inn=!deep&&(roofed(at.x,at.z)||at.y>3),see=!deep&&sees(V(q.p.x,fly?q.p.y-2:3,q.p.z),eye);
+ q.hit=Math.max(0,q.hit-dt);q.run-=dt;q.charge=Math.max(0,q.charge-dt);
+ // the bite: head down, and the jaws close half a second later
+ q.bitC=(q.bitC||0)-dt;if(q.snap>0){const was=q.snap;q.snap-=dt;if(was>.2&&q.snap<=.2){const w=Math.atan2(at.x-q.p.x,at.z-q.p.z)-q.face;hiss(.1,2600,.4*nearby(q.p));tone(320,60,.2,.4*nearby(q.p),'square');if(d<10.5&&Math.abs(Math.atan2(Math.sin(w),Math.cos(w)))<.8&&at.y<3&&see&&!U.lure){bite(U,26,q);puff(U.p.clone().setY(U.p.y+1),['#fff4e2','#d8433a'],14,6,.14)}}}
+ else if(!fly&&see&&d<9&&q.bitC<=0&&!(q.fire>0)){q.snap=SNAP;q.bitC=rage?1.6:2.4;q.rush=0}
+ if(q.fire>0)q.fire-=dt;if(q.rush>0)q.rush-=dt;
+ if(fly&&(q.fly-=dt)<=0){q.dive=0;q.drop=1}
+ // the next move
+ const busy=q.fire>0||q.rush>0||q.snap>0;q.away=!fly&&(d>26||!see)?(q.away||0)+dt:0;if(q.away>4)q.dive=0;
+ if(!fly&&!busy&&!deep&&(q.dive-=dt)<=0){let n=(q.next??3)%4;if(q.drop)n=0;else q.next=n+1;if(q.away>4||n===2&&(!see||d>32)||n===3&&(!see||d>26))n=0;q.away=q.drop=0;q.dive=rage?rnd(.5,1):rnd(.9,1.7);
+  if(n===0){if(inn){const p=perch(at,8,13,9);jumpTo(q,p.x,p.z,2.2,11);const h=houseAt(at);q.leap.crash=at.clone().setY(at.y+1);if(h){const x=p.x-h.x0-6,z=p.z-h.z0-6,X=Math.abs(x)>Math.abs(z);q.leap.crash.set(X?h.x0+6+Math.sign(x)*5.85:clamp(at.x,h.x0+2,h.x0+10),at.y+1,X?clamp(at.z,h.z0+2,h.z0+10):h.z0+6+Math.sign(z)*5.85)}q.burst=0;aimRing(q.leap.crash.x,q.leap.crash.z,4,2.2,q,18,true);tone(180,900,.5,.12,'sawtooth')}else kick(q,U);return}
+  if(n===1){q.fly=rage?9:7;q.hop=0;q.puffed=0;tone(90,420,1,.25*nearby(q.p),'sawtooth');hiss(1,500,.3*nearby(q.p));puff(V(q.p.x,.4,q.p.z),['#8b7f72','#d9cbb4'],40,9,.4)}
+  if(n===2){q.rush=2.4;q.burst=0;tone(70,190,.7,.3*nearby(q.p),'sawtooth')}
+  if(n===3)q.fire=BREATH}
+ if(fly&&!q.puffed&&see&&q.fly<4.6&&d<34){q.puffed=1;q.fire=BREATH}
+ // where to: over the roofs from one look-out to the next, straight at you in a charge, else round the houses
+ let goal;if(fly){if((q.hop-=dt)<=0||!q.spot){q.hop=rnd(1.3,2);q.spot=perch(at,13,20,FLY-2)}goal=q.spot.clone()}
+ else if(see&&(q.rush>0||d<14)){if(q.rush>0)goal=V(at.x,0,at.z);else{q.a=Math.atan2(q.p.z-at.z,q.p.x-at.x)+(q.ph>4.5?.5:-.5);goal=V(at.x+Math.cos(q.a)*7.5,0,at.z+Math.sin(q.a)*7.5)}}
+ else goal=deep&&d<15?q.p.clone():route(q.p,around);
+ const to=goal.setY(q.p.y).sub(q.p),l=to.length()||1;to.multiplyScalar(Math.min(1,l/2)/l*(fly?12:q.rush>0?11.8:q.fire>0||q.snap>0?1.2:rage?5.2:4.4));q.v.lerp(to,1-Math.exp(-(fly?2.2:4)*dt));q.p.addScaledVector(q.v,dt);q.kb.set(0,0,0);
+ const G=fly?FLY+Math.sin(time*1.7+q.ph)*.9:foot;q.p.y+=clamp((G-q.p.y)*(1-Math.exp(-3*dt)),-16*dt,13*dt);q.walk+=q.v.length()*dt;if(q.p.y<foot+4)pushOut(q.p,2.6,0,true);
+ // the guns never rest for long, and lightning falls around you
+ if((q.cool-=dt)<=0&&!deep){q.burst=rage?26:20;q.bt=.2;q.cool=rage?rnd(2.6,3.4):rnd(3.2,4.2);if(!inn){q.charge=1.4;const n=rage?8:5;for(let i=0;i<n;i++){const l=i<3?i*.65:.7,o=i<3?0:9;aimRing(at.x+(U.v?.x||0)*l+rnd(-o,o),at.z+(U.v?.z||0)*l+rnd(-o,o),3,q.charge,q,20)}tone(200,1400,q.charge,.05,'sawtooth')}}
+ if(q.burst>0&&!(q.snap>0)&&(q.bt-=dt)<=0){q.bt=.09;q.burst--;q.g.updateMatrixWorld();bullet(q,V(rnd(-1.8,1.8),.05,2),24,.08);if(q.burst%2)hiss(.06,2400,.05)}}
+// fire from the mouth, on every screen: it starts short of you and sweeps after you, a bit slower than you run. The host alone counts who burns
+function breath(q,dt){if(!(q.fire>0)){q.aim=null;return}const t=q.tg.p,m=mouth(q),near=nearby(q.p);
+ if(!q.aim){const d=gap(t,q.p)||1,k=Math.min(7,d*.6);q.aim=V(t.x-(t.x-q.p.x)/d*k,t.y,t.z-(t.z-q.p.z)/d*k);q.warm=.7;q.sear=0;tone(60,240,.7,.3*near,'sawtooth')}
+ if((q.warm-=dt)>0){flame(m,1.1,.25,.6);return}
+ const to=V(t.x-q.aim.x,0,t.z-q.aim.z),l=to.length()||1;q.aim.addScaledVector(to,Math.min(1,6.6*dt/l));q.aim.y+=(t.y-q.aim.y)*Math.min(1,4*dt);
+ const c=q.aim.clone().setY(q.aim.y+.7),dir=c.clone().sub(m),L=dir.length()||1;let end=Math.min(1,rayBox(m,dir.clone().divideScalar(L),L)/L);
+ for(let i=0,n=small?2:5;i<n;i++){const k=Math.random()*end;flame(m.clone().addScaledVector(dir,k),.7+k*2.1,.3,.7,dir.clone().multiplyScalar(.9))}
+ if((q.sear-=dt)<=0){q.sear=.25;hiss(.3,520,.35*near);if(end>.96&&q.aim.y<50){flame(c,2.6,.6,1.2);if(Math.random()<.4)burnAt(V(q.aim.x,floorAt(q.aim),q.aim.z),1.3,1.1,0,true)}
+  if(hosting())for(const u of targets())if(gap(u.p,q.aim)<2.2&&Math.abs(u.p.y-q.aim.y)<2.4&&sees(m,V(u.p.x,u.p.y+1.2,u.p.z)))bite(u,6)}}
 // a flying kick: up in an arc and down on a marked circle, all three legs first
 function jumpTo(q,x,z,t,h){q.leap={x0:q.p.x,z0:q.p.z,y0:q.p.y,x,z,t,l:t,h};q.v.set(0,0,0)}
 // is there no wall between this point and the player? The head or the chest in sight is enough
 const open1=p=>[1.1,1.75].some(y=>sees(p,V(P.p.x,P.p.y+y,P.p.z)));
-function kick(q,U){const big=q.kind==='boss',d=Math.hypot(U.p.x-q.p.x,U.p.z-q.p.z),t=big?2.5:clamp(1.3+d/13,1.6,2.5),x=clamp(U.p.x+(U.v?.x||0)*.25,3-HALF,HALF-3),z=clamp(U.p.z+(U.v?.z||0)*.25,3-HALF,HALF-3);jumpTo(q,x,z,t,big?11:6.5);q.burst=0;aimRing(x,z,big?5:2.5,t,q,big?32:13,true);tone(180,900,.5,.12,'sawtooth')}
+function kick(q,U){const big=q.kind==='boss',d=Math.hypot(U.p.x-q.p.x,U.p.z-q.p.z),t=big?2.5:clamp(1.3+d/13,1.6,2.5),lead=big?Math.random()*2.2:.25,x=clamp(U.p.x+(U.v?.x||0)*lead,3-HALF,HALF-3),z=clamp(U.p.z+(U.v?.z||0)*lead,3-HALF,HALF-3);jumpTo(q,x,z,t,big?11:6.5);q.burst=0;aimRing(x,z,big?5:2.5,t,q,big?32:13,true);tone(180,900,.5,.12,'sawtooth')}
 const ROAR=45,FELL=2.6;
 function scream(q){const v=.25+.75*nearby(q.p);q.slam=2.2;q.wind=1.15;tone(180,760,1.15,.34*v,'sawtooth');tone(184,745,1.15,.22*v,'square')}
 // everyone in reach goes down except the zombies; a car, a roof underground or a wall of distance keeps you up
@@ -1759,25 +1800,25 @@ function step(dt){if(P.picks>0&&rest>0&&!sheet&&!P.down&&!P.car)offer();if(froze
   const big=q.kind==='boss',B=placeOf(q.p)>=0?SKY:0,sky=q.kind==='sky',G=(sky&&!B&&!(q.net>0)?ALT+Math.sin(time*1.3+q.ph)*.7:(q.fell>.6?.95:2.1)*q.s)+B,out=B&&placeOf(U.p)!==placeOf(q.p)?through(q,U,dt):null,D=V(U.p.x-q.p.x,0,U.p.z-q.p.z),d2=D.length()||1;q.hit=Math.max(0,q.hit-dt);q.run-=dt;
   if(q.net>0){if((q.net-=dt)<=0)unnet(q);q.p.y=Math.max(G,q.p.y-14*dt);continue}
   if(q.leap&&q.leap.low){const L=q.leap;L.t-=dt;const k=clamp(1-L.t/L.l,0,1),a=k<.5,u=a?k*2:k*2-1,x=q.p.x,z=q.p.z;q.p.set(a?L.x0+(L.mx-L.x0)*u:L.mx+(L.x-L.mx)*u,a?L.y0+(L.low-L.y0)*u*u*(3-2*u):L.low+(G-L.low)*u*u*(3-2*u),a?L.z0+(L.mz-L.z0)*u:L.mz+(L.z-L.mz)*u);q.v.set((q.p.x-x)/(dt||1),0,(q.p.z-z)/(dt||1));if(L.t<=0){q.leap=null;q.dive=rnd(2.4,4.4);q.v.multiplyScalar(.4);pushOut(q.p,girth(q),0,true)}continue}
-  if(q.leap){const L=q.leap;L.t-=dt;const k=clamp(1-L.t/L.l,0,1),e=k*k*(3-2*k);q.v.set((L.x-L.x0)/L.l,0,(L.z-L.z0)/L.l);q.p.set(L.x0+(L.x-L.x0)*e,L.y0+(G-L.y0)*e+Math.sin(Math.PI*Math.pow(k,.8))*L.h,L.z0+(L.z-L.z0)*e);if(L.t<=0){q.leap=null;q.dive=big?rnd(6,9):rnd(6,11);q.v.set(0,0,0);pushOut(q.p,girth(q),0,true)}continue}
-  const see=big||(!(hidden&&d2>9)&&sees(sky?q.p.clone():q.p.clone().setY(Math.min(q.p.y,1.7+B)),eye));let goal;
+  if(q.leap){const L=q.leap;L.t-=dt;const k=clamp(1-L.t/L.l,0,1),e=k*k*(3-2*k);q.v.set((L.x-L.x0)/L.l,0,(L.z-L.z0)/L.l);q.p.set(L.x0+(L.x-L.x0)*e,L.y0+(G-L.y0)*e+Math.sin(Math.PI*Math.pow(k,.8))*L.h,L.z0+(L.z-L.z0)*e);if(L.t<=0){q.leap=null;q.dive=big?rnd(.9,1.7):rnd(6,11);q.v.set(0,0,0);const h=L.crash;if(big){blowWalls(h||V(L.x,1,L.z),1);if(h){if(!calm)shake=Math.max(shake,.4*nearby(q.p));for(const u of T0)if(roofed(u.p.x,u.p.z)&&gap(u.p,h)<7&&Math.abs(u.p.y+1-h.y)<2.5)bite(u,18,{p:h})}puff(V(L.x,.4,L.z),['#8b7f72','#d9cbb4'],30,8,.35)}pushOut(q.p,girth(q),0,true)}continue}
+  if(big){royal(q,U,dt);continue}
+  const see=(!(hidden&&d2>9)&&sees(sky?q.p.clone():q.p.clone().setY(Math.min(q.p.y,1.7+B)),eye));let goal;
   if(sieging(q,U,hidden,dt))goal=gap(q.p,q.gate)>6?sky?q.gate.clone():route2(q):beat(q);
-  else if(big){const l=Math.hypot(U.p.x,U.p.z)||1;goal=V(U.p.x/l*12,0,U.p.z/l*12);if(goal.dot(q.p)<0||Math.abs(goal.x*q.p.z-goal.z*q.p.x)>90){const a=Math.atan2(q.p.z,q.p.x),w=Math.atan2(goal.z,goal.x)-a,t=a+Math.sign(Math.atan2(Math.sin(w),Math.cos(w)))*.5;goal=V(Math.cos(t)*12.5,0,Math.sin(t)*12.5)}}
-  else if(out)goal=out.clone();else if(!see)goal=B?q.p.clone():hidden?roam(q):route(q.p,U.lure?lureFar:around);
+  else if(out)goal=out.clone();else if(!see||q.round>0&&d2>9)goal=B?q.p.clone():hidden&&!see?roam(q):route(q.p,U.lure?lureFar:around);
   else{q.a+=dt*.4*(q.ph>4.5?1:-1);const o=sky?6:d2>9?1.5:3;goal=V(U.p.x+Math.cos(q.a)*o,0,U.p.z+Math.sin(q.a)*o);}
   // pressed against a wall or a car: circle the other way, and step aside for a moment
-  if(!big&&!atGate(q)&&!B){q.still=gap(goal,q.p)>1.5&&gap(q.p,q.was||q.p)<q.sp*dt*.25?(q.still||0)+dt:0;q.was=q.p.clone();if(q.still>.4){q.still=0;q.ph=9-q.ph;q.a=Math.atan2(q.p.z-U.p.z,q.p.x-U.p.x)+(q.ph>4.5?.7:-.7);q.slip=rnd(.5,1);const a=rnd(0,TAU);q.sx=Math.cos(a);q.sz=Math.sin(a)}if((q.slip=(q.slip||0)-dt)>0)goal=V(q.p.x+q.sx*5,0,q.p.z+q.sz*5)}
+  if(!atGate(q)&&!B){q.still=gap(goal,q.p)>1.5&&gap(q.p,q.was||q.p)<q.sp*dt*.25?(q.still||0)+dt:0;q.was=q.p.clone();q.round=(q.round||0)-dt;if(q.still>.4){q.still=0;q.round=5;q.ph=9-q.ph;q.a=Math.atan2(q.p.z-U.p.z,q.p.x-U.p.x)+(q.ph>4.5?.7:-.7);q.slip=rnd(.5,1);const a=rnd(0,TAU);q.sx=Math.cos(a);q.sz=Math.sin(a)}if((q.slip=(q.slip||0)-dt)>0)goal=V(q.p.x+q.sx*5,0,q.p.z+q.sz*5)}
   // the ones on the ground lower the head and charge: a bite that can knock you down
   if(q.rush>0){q.rush-=dt;if(see)goal=U.p.clone();if(see&&d2<1.5*q.s+1.2&&Math.abs(U.p.y+2.1*q.s-q.p.y)<2){q.rush=0;bite(U,q.kind==='tank'?13:9,Math.random()<.5?q:null);puff(U.p.clone().setY(U.p.y+1),['#fff4e2','#8fa0a6'],8,4);tone(320,70,.14,.25,'square')}}
-  if(!big&&!sky&&see&&!q.guard&&!hidden){if((q.dive-=dt)<=0){if(d2<20&&Math.abs(U.p.y+2.1*q.s-q.p.y)<2){q.rush=1.9;q.dive=rnd(2.6,4.4);q.burst=0;tone(90,210,.45,.16*nearby(q.p),'sawtooth')}else q.dive=.5}}
-  else if(see&&!q.guard&&!hidden&&(q.dive-=dt)<=0){if(sky&&d2<26&&U.p.y<3&&!roofed(U.p.x,U.p.z)){swoop(q,U);continue}if(!sky&&U.p.y<50&&!roofed(U.p.x,U.p.z)&&(big?Math.max(Math.abs(U.p.x),Math.abs(U.p.z))<BK-1:d2<24)){kick(q,U);continue}q.dive=2}
-  const to=goal.setY(q.p.y).sub(q.p),tl=to.length()||1;to.multiplyScalar(Math.min(1,tl/2)/tl*q.sp*(q.rush>0?1.7:q.guard?1.3:big?1:!see||d2>24?1.5:1.15));
+  if(!sky&&see&&!q.guard&&!hidden){if((q.dive-=dt)<=0){if(d2<20&&Math.abs(U.p.y+2.1*q.s-q.p.y)<2){q.rush=1.9;q.dive=rnd(2.6,4.4);q.burst=0;tone(90,210,.45,.16*nearby(q.p),'sawtooth')}else q.dive=.5}}
+  else if(see&&!q.guard&&!hidden&&(q.dive-=dt)<=0){if(sky&&d2<26&&U.p.y<3&&!roofed(U.p.x,U.p.z)){swoop(q,U);continue}if(!sky&&U.p.y<50&&!roofed(U.p.x,U.p.z)&&d2<24){kick(q,U);continue}q.dive=2}
+  const to=goal.setY(q.p.y).sub(q.p),tl=to.length()||1;to.multiplyScalar(Math.min(1,tl/2)/tl*q.sp*(q.rush>0?1.7:q.guard?1.3:!see||d2>24?1.5:1.15));
   q.v.lerp(to,1-Math.exp(-4*dt));q.p.addScaledVector(q.v,dt).addScaledVector(q.kb,dt);q.kb.multiplyScalar(Math.exp(-5*dt));q.p.y+=(G-q.p.y)*(1-Math.exp(-7*dt));q.walk+=q.v.length()*dt;
-  if(big)pushOut(q.p,2.6,0,true);else{if(!B&&!(sky&&q.p.y>4))shove(q,girth(q));pushOut(q.p,B?.9*q.s:1.3*q.s,B,!B);for(const u of sharks)if(u!==q&&!u.low&&u.kind!=='boss'){const x=q.p.x-u.p.x,z=q.p.z-u.p.z,n=Math.hypot(x,z)||1;if(n<3.4){q.p.x+=x/n*(3.4-n)*dt*4;q.p.z+=z/n*(3.4-n)*dt*4}}}
+  {if(!B&&!(sky&&q.p.y>4))shove(q,girth(q));pushOut(q.p,B?.9*q.s:1.3*q.s,B,!B);for(const u of sharks)if(u!==q&&!u.low&&u.kind!=='boss'){const x=q.p.x-u.p.x,z=q.p.z-u.p.z,n=Math.hypot(x,z)||1;if(n<3.4){q.p.x+=x/n*(3.4-n)*dt*4;q.p.z+=z/n*(3.4-n)*dt*4}}}
   // attacks: a machine gun burst, often with lightning charging in the mouth at the same time
-  if((q.cool-=dt)<=0&&see&&!q.guard&&(d2<34||big)&&(big||time>volley||time<volley-2)){if(!big)volley=time+.9;const rage=big&&q.hp<q.max*.5;q.burst=big?(rage?16:12):3+(wave>9);q.bt=.3;q.cool=big?rnd(3.4,4.4):rnd(3.2,4.8);
-   if(big||Math.random()<.35){q.charge=big?1.7:1.5;const n=big?(rage?7:4):1;for(let i=0;i<n;i++){const x=U.p.x+(i?rnd(-9,9):0),z=U.p.z+(i?rnd(-9,9):0);aimRing(x,z,big?3:2.1,q.charge,q,big?20:9)}tone(200,1400,q.charge,.05,'sawtooth')}}
-  if(q.burst>0&&(q.bt-=dt)<=0){q.bt=big?.1:.16;q.burst--;q.g.updateMatrixWorld();bullet(q,V(big?rnd(-1.8,1.8):q.burst%2?1.2:-1.2,.05,2),big?22:19+wave*.25,big?.11:.045);if(!big||q.burst%2)hiss(.06,2400,big?.05:.06)}
+  if((q.cool-=dt)<=0&&see&&!q.guard&&d2<34&&(time>volley||time<volley-2)){volley=time+.9;q.burst=3+(wave>9);q.bt=.3;q.cool=rnd(3.2,4.8);
+   if(Math.random()<.35){q.charge=1.5;aimRing(U.p.x,U.p.z,2.1,q.charge,q,9);tone(200,1400,q.charge,.05,'sawtooth')}}
+  if(q.burst>0&&(q.bt-=dt)<=0){q.bt=.16;q.burst--;q.g.updateMatrixWorld();bullet(q,V(q.burst%2?1.2:-1.2,.05,2),19+wave*.25,.045);hiss(.06,2400,.06)}
   q.charge=Math.max(0,q.charge-dt);
  }}
  for(const r of rings){r.t-=dt;r.g.d.scale.setScalar(clamp(1-r.t/r.l,.01,1));if(r.t<=0){scene.remove(r.g);if(r.off)continue;if(r.owner.hp>0&&den.saved)for(const a of crewB)if(Math.hypot(a.p.x-r.x,a.p.z-r.z)<r.r&&Math.abs(a.p.y-r.g.position.y)<2.6&&(a.p.y>50||!roofed(a.p.x,a.p.z)))crewHurt(a,Math.min(r.dmg===STOMP?70:r.dmg===SLASH?45:r.dmg,70));if(r.owner.hp>0&&r.bat){hiss(.5,700,.6);tone(110,35,.4,.4,'sine');if(!calm)shake=Math.max(shake,.12*r.r*clamp(1.4-Math.hypot(P.p.x-r.x,P.p.z-r.z)/30,.1,1));puff(V(r.x,r.g.position.y+.14,r.z),['#8b7f72','#d9a86a','#fff4e2'],8*r.r,2.4*r.r,.3);r.owner.slam=.45;if(r.dmg===SLASH)slash(r.owner,r);if(Math.hypot(P.p.x-r.x,P.p.z-r.z)<r.r&&(r.dmg===STOMP?P.p.y-r.g.position.y<1.1&&P.p.y-r.g.position.y>-1:P.p.y<2.6&&!roofed(P.p.x,P.p.z))&&open1(V(r.x,r.g.position.y+1,r.z))){const q=shield();if(q){unbar(q,true);say('A barreira salvou você!')}else{if(r.dmg===STOMP)stomped();else ouch(r.dmg===SLASH?35:r.dmg);if(!P.down&&r.dmg===SLASH)flung(r.owner.p);else if(!P.down){const x=P.p.x-r.x,z=P.p.z-r.z,l=Math.hypot(x,z)||1;P.v.x+=x/l*12;P.v.z+=z/l*12;P.v.y=5;P.air=true}}}}
@@ -2055,10 +2096,11 @@ function animate(dt){
  for(const q of sharks)if(q.kind==='npc')banditPose(q,dt);else if(q.kind==='hunt')huntPose(q,dt);else if(q.low){const g=q.g,t=q.kind==='tung',mv=q.v.length()>.4,a=atGate(q)?Math.PI:mv&&!(q.charge>0)?Math.atan2(q.v.x,q.v.z):Math.atan2(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z),w=Math.atan2(Math.sin(a-q.face),Math.cos(a-q.face));q.face+=w*(1-Math.exp(-6*dt));g.rotation.y=q.face;hop(g,q.kind==='z5'?g.position.distanceTo(cam.position)>(small?16:38):!q.giant&&g.position.distanceTo(cam.position)>(small?5:14));const pa=q.kind[0]==='p';
    const sw=mv?Math.sin(q.walk*(t?1.6:q.kind==='z6'?2:3.2)+q.ph)*(q.kind==='z6'?1.5:1):0;g.legs[0].rotation.x=sw*.7;g.legs[1].rotation.x=-sw*.7;g.rotation.z=sw*(t?.05:q.giant?.04:.09);if(q.lame){const k=Math.max(0,Math.sin(q.walk*3.2+q.ph));g.legs[1].rotation.x=.55-k*.25;g.legs[1].rotation.z=.22;g.legs[0].rotation.x*=.75;g.rotation.z=-.14-k*.3;g.rotation.x=.08+k*.22}else if(q.slam>0&&q.kind==='z5')g.rotation.x=-.16-Math.sin(q.slam*40)*.02;else g.rotation.x=q.kind==='z6'&&mv?.3:0;if(q.net>0)g.rotation.z=q.fell>0?0:Math.sin(time*22+q.ph)*.05;if(q.fell>0){g.rotation.z=0}g.m.emissive.set(q.hit>0?(t?'#241614':'#7a5a50'):q.kind==='z6'?'#4a0d06':'#000');
    if(t){const k=q.charge>0?-2.6:q.slam>0?.55:-.45+sw*.15;g.bat.rotation.x+=(k-g.bat.rotation.x)*(1-Math.exp(-(q.slam>0?40:11)*dt));g.arms.rotation.x=-sw*.5}else if(pa){if(q.kind==='pt'&&(q.charge>0||q.slam>0)){g.legs[1].rotation.x=q.charge>0?-1.5*Math.min(1,(1.05-q.charge)*3):.1;g.rotation.x=q.charge>0?-.14:.12}g.arms.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3+sw*.6;g.arm2.rotation.x=q.giant?-.9:q.slam>0?-1.9:-.3-sw*.6;if(g.guns)g.guns.forEach((n,i)=>{n.rotation.x=Math.atan2(q.p.y+n.position.y*q.s-q.tg.p.y-1.1,Math.max(4,Math.hypot(q.tg.p.x-q.p.x,q.tg.p.z-q.p.z)));n.rotation.z=q.burst>0?time*26+i:n.rotation.z});fistPose(q,g)}else if(q.kind==='z5')sirenPose(q,dt,mv);else if(q.kind==='capu')capuPose(q,dt,mv);else{const armed=q.kind==='z3'||q.kind==='z4';g.arms.rotation.x=armed?(q.slam>0?.75-q.slam*1.2:-.75+sw*.08):q.slam>0?-1.9+1.9*(1-q.slam/.3)**2:Math.sin(time*3+q.ph)*.16-.05}if(q.fell>0)fallPose(q,g)}
- for(const q of sharks){if(q.low)continue;const g=q.g,dx=q.tg.p.x-q.p.x,dz=q.tg.p.z-q.p.z,big=q.kind==='boss';let w=Math.atan2(dx,dz)-q.face;w=Math.atan2(Math.sin(w),Math.cos(w));q.face+=w*(1-Math.exp(-(big?1.8:6)*dt));
+ for(const q of sharks){if(q.low)continue;const g=q.g,dx=q.tg.p.x-q.p.x,dz=q.tg.p.z-q.p.z,big=q.kind==='boss';let w=Math.atan2(dx,dz)-q.face;w=Math.atan2(Math.sin(w),Math.cos(w));q.face+=w*(1-Math.exp(-(big?q.fire>0||q.rush>0||q.snap>0||q.fly>0?4.5:2.6:6)*dt));if(big)breath(q,dt);
   // on the ground they run on three legs; in the air all three swing forward for the kick
   const G=2.1*q.s,air=q.p.y>G+.5,mv=Math.hypot(q.v.x,q.v.z)>.5,f=big?.55:1.9/q.s;q.kp=(q.kp||0)+((air?1:0)-(q.kp||0))*(1-Math.exp(-9*dt));
   g.rotation.set(-.6*q.kp+(mv?Math.sin(q.walk*f*2+q.ph)*.035:0),q.face,q.fell>0?(q.ph>4.5?1:-1)*1.35*down01(q):q.net>0?Math.sin(time*22+q.ph)*.06:mv?Math.sin(q.walk*f+q.ph)*.05:Math.sin(time*2+q.ph)*.02,'YXZ');
+  if(big){const c=q.fly>0&&!q.leap;q.nod=(q.nod||0)+((q.snap>0?.85:c?.32:q.fire>0?.22:0)-(q.nod||0))*(1-Math.exp(-10*dt));g.rotation.x=(c?0:-.6*q.kp)+q.nod;if(c){g.rotation.z=clamp((q.v.x*Math.cos(q.face)-q.v.z*Math.sin(q.face))*-.035,-.4,.4);q.kp=-.55}}
   if(g.wings){const y=dt>0?clamp((q.p.y-(q.ly??q.p.y))/dt,-14,14):0;q.ly=q.p.y;q.vy=(q.vy||0)+(y-(q.vy||0))*(1-Math.exp(-8*dt));g.rotation.x=clamp(-q.vy*.07,-.5,.75);const f=q.vy<-2?-.75:Math.sin(time*(q.vy>1?15:9)+q.ph)*.6+.12;g.wings.forEach((w,i)=>w.rotation.z=(i?1:-1)*f);q.kp=-.55}
   hop(g,!big&&g.position.distanceTo(cam.position)>(small?7:20));g.legs.forEach((n,i)=>{const run=mv?Math.sin(q.walk*f+i*2.1+q.ph)*.75:0;n.rotation.x=run*(1-q.kp)-1.4*q.kp;n.position.z=[.55,.55,-.85+q.kp*1.1][i]});
   const on=q.charge>0?.2+(1-q.charge)*.35+Math.sin(time*50)*.06:.001;g.glow.scale.setScalar(Math.max(.001,on));
@@ -2173,7 +2215,7 @@ function mateAnim(m,dt){
 
 // guests: move enemies towards the latest snapshot
 function follow(dt){const k=1-Math.exp(-11*dt);for(const q of sharks){if(!q.to)continue;const old=q.p.clone();q.p.lerp(q.to,k);if(dt>0)q.v.lerp(q.p.clone().sub(old).divideScalar(dt),.25);if(q.low)q.walk+=Math.hypot(q.v.x,q.v.z)*dt;for(const n of['hit','charge','slam','run'])q[n]=Math.max(0,(q[n]||0)-dt);if(q.jt>=0&&(q.jt+=dt)>FIST[q.kind][q.jab===2?4:3]+REST3)q.jt=-1;if(!q.low)q.walk+=Math.hypot(q.v.x,q.v.z)*dt;if(q.net>0&&(q.net-=dt)<=0)unnet(q)}}
-function snapshot(){if(net.duel)return{t:'s',d:[...net.score],v:net.world.splice(0)};return{t:'s',w:wave,n:todo.length,r:rest>0?1:0,k:kills,v:net.world.splice(0),u:r2(den.hp),...(den.saved?{a:crewB.map(q=>[Math.ceil(q.hp),q.lost?2:q.down?1:0,Math.round(q.rev*20),...arr(q.p)])}:{}),e:state==='play'?sharks.map(q=>[q.id,KINDS.indexOf(q.kind),...arr(q.p),Math.ceil(q.hp),Math.round(q.max),q.tg===P?net.id:q.tg.id,q.lame|(q.burst>0?2:0)|(q.rush>0?4:0)|(q.fell>.9?8:0)|(q.slam>0&&q.kind!=='z5'?16:0)|(q.jt>=0?32|q.jab<<6:0),...(q.kind==='hunt'?[r2(q.face)]:[])]):[]}}
+function snapshot(){if(net.duel)return{t:'s',d:[...net.score],v:net.world.splice(0)};return{t:'s',w:wave,n:todo.length,r:rest>0?1:0,k:kills,v:net.world.splice(0),u:r2(den.hp),...(den.saved?{a:crewB.map(q=>[Math.ceil(q.hp),q.lost?2:q.down?1:0,Math.round(q.rev*20),...arr(q.p)])}:{}),e:state==='play'?sharks.map(q=>[q.id,KINDS.indexOf(q.kind),...arr(q.p),Math.ceil(q.hp),Math.round(q.max),q.tg===P?net.id:q.tg.id,q.lame|(q.burst>0?2:0)|(q.rush>0?4:0)|(q.fell>.9?8:0)|(q.slam>0&&q.kind!=='z5'?16:0)|(q.jt>=0?32|q.jab<<6:0)|(q.kind==='boss'?(q.fire>0?256:0)|(q.snap>0?512:0)|(q.fly>0?1024:0):0),...(q.kind==='hunt'?[r2(q.face)]:[])]):[]}}
 function world(m){
  if(state!=='play'&&!m.v?.some(e=>e[0]==='t'))return;
  if(net.duel){if(Array.isArray(m.d))net.score=new Map(m.d.slice(0,4).map(e=>[num(e?.[0]),num(e?.[1])|0]));for(const e of Array.isArray(m.v)?m.v:[])if(e[0]==='V')return duelEnd(num(e[1]));return}
@@ -2183,7 +2225,7 @@ function world(m){
  if(den.saved&&Array.isArray(m.a))crewB.forEach((q,i)=>{const a=m.a[i];if(!Array.isArray(a))return;const st=clamp(num(a[1])|0,0,2);if(st===1&&!q.down)q.p.copy(vec(a,3));crewSet(q,st,clamp(num(a[0]),0,PAL));q.rev=clamp(num(a[2])/20,0,1)});
  const live=new Set();
  for(const a of list){const id=num(a[0]),kind=KINDS[a[1]];if(!kind)continue;live.add(id);let q=by(id);if(!q){q=shark(kind,num(a[2]),num(a[4]),num(a[3]));q.id=id;if(BOSS[kind])crown(q);if(q.zed)puff(V(q.p.x,.3,q.p.z),['#6d6661','#7dff5a'],12,4)}
-  q.to=vec(a,2);if(q.to.distanceTo(q.p)>10)q.p.copy(q.to);q.hp=Math.max(1,num(a[5]));q.max=num(a[6])||q.max;if(kind==='hunt')q.turnTo=num(a[9]);q.lame=a[8]&1;q.rush=a[8]&4?1:0;q.burst=a[8]&2;if(a[8]&8&&!q.on8)floored(q,LIE);q.on8=a[8]&8;if(a[8]&16&&!q.on16)q.slam=.3;q.on16=a[8]&16;if(FIST[kind]){const j=a[8]&32?(a[8]>>6&3)+1:0;if(j&&j!==q.onJ)swingAt(q,Math.min(j-1,2));q.onJ=j}q.tg=a[7]===net.id?P:mates.get(a[7])||P}
+  q.to=vec(a,2);if(q.to.distanceTo(q.p)>10)q.p.copy(q.to);q.hp=Math.max(1,num(a[5]));q.max=num(a[6])||q.max;if(kind==='hunt')q.turnTo=num(a[9]);q.lame=a[8]&1;q.rush=a[8]&4?1:0;if(kind==='boss'){q.fire=a[8]&256?1:0;q.snap=a[8]&512?1:0;q.fly=a[8]&1024?1:0}q.burst=a[8]&2;if(a[8]&8&&!q.on8)floored(q,LIE);q.on8=a[8]&8;if(a[8]&16&&!q.on16)q.slam=.3;q.on16=a[8]&16;if(FIST[kind]){const j=a[8]&32?(a[8]>>6&3)+1:0;if(j&&j!==q.onJ)swingAt(q,Math.min(j-1,2));q.onJ=j}q.tg=a[7]===net.id?P:mates.get(a[7])||P}
  for(const e of ev)switch(e[0]){
   case'b':if(!document.hidden&&bullets.length<500){const p=vec(e,1),n=sharks.find(q=>q.kind==='npc'&&gap(q.p,p)<1.5&&Math.abs(q.p.y+1.2-p.y)<1);bullets.push({p,v:vec(e,4),t:5,d:clamp(num(e[7])||4,1,30)});if(n){n.flash=.05;pop(n)}}break;
   case'r':{const q=by(e[5]);if(q&&!document.hidden){q.charge=num(e[4]);ring(num(e[1]),num(e[2]),num(e[3]),num(e[4]),q,num(e[6]),!!e[7]);if(num(e[6])>500)[0,.22,.44].forEach(t=>setTimeout(()=>tone(150,60,.22,.35,'sine'),t*1000))}break}
