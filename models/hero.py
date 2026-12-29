@@ -1,5 +1,6 @@
 from lib import *
 from shark import shoe
+import face
 
 SKIN, HAIR = '#ecb890', '#5a3a24'
 # tints: T1 shirt, T2 dark shirt, T3 cap, T4 dark cap
@@ -41,45 +42,56 @@ def body():
 
 
 def head():
-    """Young man's head at human size: chin at y = 1.55, crown at 2.02."""
-    socket = [ell(SKIN, (k * .07, 1.778, .213), (.039, .021, .04), (0, k * .35, k * -.08), 14, 10) for k in (-1, 1)]
-    nostril = [ell(SKIN, (k * .014, 1.69, .218), (.0075, .008, .011), seg=8, rows=6) for k in (-1, 1)]
-    hd = blend([ell(SKIN, (0, 1.835, -.035), (.176, .182, .212), seg=30, rows=22), ell(SKIN, (0, 1.72, .03), (.142, .135, .15), seg=26), ell(SKIN, (0, 1.583, .122), (.05, .035, .045)), *[ell(SKIN, (k * .022, 1.58, .135), (.026, .024, .026)) for k in (-1, 1)], ell(SKIN, (0, 1.625, .065), (.108, .062, .1)),
-                *[tube(SKIN, [(k * .14, 1.72, -.03), (k * .122, 1.645, .0), (k * .08, 1.6, .08), (k * .03, 1.58, .122)], [.036, .042, .036, .03], 10, 12) for k in (-1, 1)],          # jaw line
-                *[tube(SKIN, [(k * .148, 1.748, .02), (k * .112, 1.738, .098), (k * .07, 1.722, .138)], [.024, .037, .034], 10, 10) for k in (-1, 1)],                                       # cheekbones
-                *[tube(SKIN, [(k * .02, 1.812, .178), (k * .07, 1.826, .168), (k * .125, 1.812, .115)], [.02, .024, .02], 9, 10) for k in (-1, 1)],                                        # brow ridge
-                *[ell(SKIN, (k * .085, 1.672, .095), (.052, .06, .06)) for k in (-1, 1)], ell(SKIN, (0, 1.868, .085), (.125, .06, .085)), tube(SKIN, [(0, 1.812, .184), (0, 1.768, .201), (0, 1.73, .219), (0, 1.709, .23)], [.018, .018, .02, .0225], 10, 12), *[ell(SKIN, (k * .023, 1.702, .204), (.0175, .0155, .023)) for k in (-1, 1)],
-                ell(SKIN, (0, 1.65, .165), (.056, .026, .026))], .0092, 7600, SKIN, 3, [*socket, *nostril])
+    """Young man's head at human size: chin at y = 1.55, crown at 2.02. The surface itself comes from face.py."""
+    hd = face.skin(SKIN)
+    z_at = face.depth(hd)
     x, y, z = hd.V.T
-    n = np.sin(x * 90 + 2 * np.sin(y * 60)) + np.sin(y * 110 + z * 70)
-    hd.mix('#d99a78', smooth(.6, 1.8, n) * .18)
-    for k in (-1, 1):
-        hd.mix('#d9826a', smooth(1.3, .2, np.hypot((x - k * .095) / .055, (y - 1.71) / .04)) * (z > .05) * .35)
-        hd.mix('#a8705a', smooth(1.25, .7, np.hypot((x - k * .07) / .05, (y - 1.776) / .03)) * (z > .1) * .55)
-    hd.mix('#d98a70', smooth(1.2, .2, np.hypot(x / .03, (y - 1.71) / .02)) * (z > .19) * .4)
-    beard = np.maximum(smooth(1.668, 1.61, y + .35 * np.abs(x) * (z < .12)), smooth(.03, .018, np.abs(y - 1.674) + .35 * np.abs(x)) * (z > .16)) * smooth(-.09, -.02, z)
-    hd.mix('#6d5648', beard * (.3 + .16 * np.sin(x * 310) * np.sin(y * 290 + z * 170)))      # stubble
-    hd.mix('#c98a6c', smooth(1.0, .3, np.hypot(x / .03, (y - 1.62) / .008)) * (z > .14) * .4)
+    ax = np.abs(x)
+    front = smooth(.0, .06, z)
+    b = face.bump
+    hd.mix('#d98f76', b(ax, y, .088, 1.722, .034, .028) * front * .38)                      # blood under the skin: cheeks, nose, ears, chin
+    hd.mix('#d4846c', b(ax, y, 0, 1.708, .026, .012) * front * .4)
+    hd.mix('#b9775f', b(ax, y, .064, 1.79, .032, .012) * front * .3)
+    hd.mix('#b98572', b(ax, y, .06, 1.758, .028, .007) * front * .28)
+    hd.mix('#f3c8a4', b(ax, y, 0, 1.88, .09, .04) * front * .35)
+    beard = smooth(1.672, 1.64, y + .4 * np.clip(ax - .05, 0, 1) * -1.6) * smooth(-.06, .02, z)
+    beard = np.maximum(beard, smooth(1.692, 1.682, y) * smooth(1.655, 1.662, y) * smooth(.05, .035, ax) * front)
+    hd.mix('#a98672', beard * .5)
+    line = 1.6455 + .0014 * np.cos(ax / .012) * np.exp(-(ax / .02) ** 2) - .0015 * (ax / .045) ** 2
+    w = np.clip(1 - (ax / .0475) ** 2, 0, 1)
+    lips = smooth(.0016, -.0008, np.where(y > line, y - line - .0132 * w ** .8 * (1 - .2 * np.exp(-(ax / .006) ** 2)), line - y - .0165 * w ** .7)) * (ax < .0475) * (z > .1)
+    hd.mix(SKIN, lips).mix('#bd6f60', lips * .72)
+    hd.mix('#6d332c', np.exp(-((y - line) / .0017) ** 2) * (ax < .044) * (z > .1) * .85)
+    hd.mix('#4a241d', b(ax, y, .0125, 1.6925, .0062, .0036) * (z > .15) * .95)                 # nostrils
+    hd.mix('#8a6248', np.exp(-((y - 1.8175 - .0125 * np.sin(np.minimum(1, np.clip((ax - .024) / .083, 0, 1) * 1.18) * math.pi * .62) + .016 * np.clip((ax - .024) / .083 - .6, 0, 1)) / (.0085 - .04 * np.clip(ax - .024, 0, .1))) ** 2) * smooth(.016, .03, ax) * smooth(.118, .1, ax) * front * .6)
     parts = [hd]
+    ez = face.eye_z()
+    r = face.R
     for k in (-1, 1):
-        ear = blend([ell(SKIN, (k * .182, 1.755, -.02), (.018, .05, .032), (0, k * .35, 0)), ell(SKIN, (k * .185, 1.715, -.012), (.014, .02, .018))], .007, 420, SKIN, 2)
-        ear.mix('#b06f58', smooth(1, .4, np.hypot((ear.V[:, 1] - 1.755) / .034, (ear.V[:, 2] + .012) / .018)) * (np.abs(ear.V[:, 0]) > .186) * .7)
-        e = np.array([k * .067, 1.777, .158])
-        r = .0272
-        parts += [ear, ell('#f1ece6', e, (r, r, r), seg=16, rows=12), ell('#4a3a26', e + (0, 0, .0195), (.0135, .0135, .0105), seg=14, rows=8), ell('#0c0a0a', e + (0, 0, .0255), (.0062, .0062, .0055), seg=10, rows=7), ell('#ffffff', e + (.005, .006, .0305), (.0024,) * 3, seg=6, rows=4)]
-        for s_, c in ((1, '#c98f72'), (-1, '#d39a7c')):
-            lid = ell(c, (0, 0, 0), (r * 1.14,) * 3, seg=18, rows=14)
-            m = lid.V[lid.F].mean(1)
-            lid.F = lid.F[(m[:, 1] * s_ > (.0088 if s_ > 0 else .0148))]
-            parts.append(lid.tf(e, (.12 * s_, 0, 0)))
-        parts.append(tube('#241812', [e + (-.026, .0065, .022), e + (0, .0112, .0302), e + (.027, .005, .02)], [.0018, .003, .002], 5, 8))
-        parts.append(tube(HAIR, [(k * .026, 1.812, .2), (k * .066, 1.826, .1955), (k * .118, 1.813, .147)], [.0065, .0085, .0035], 7, 12, squash=(1, .7)))
-    up = tube('#b5705f', [(-.05, 1.645, .163), (-.02, 1.655, .186), (0, 1.652, .19), (.02, 1.655, .186), (.05, 1.645, .163)], [.002, .0052, .0056, .0052, .002], 8, 16)
-    lo = tube('#bd7766', [(-.045, 1.642, .16), (0, 1.636, .183), (.045, 1.642, .16)], [.002, .0078, .002], 8, 14)
-    parts += [up, lo, tube('#5e2a26', [(-.048, 1.645, .163), (0, 1.6445, .1905), (.048, 1.645, .163)], [.002, .0026, .002], 5, 12)]
-    hair = blend([ell(HAIR, (0, 1.85, -.05), (.187, .178, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .165, 1.745, -.06 - math.cos(a) * .135), (.034, .06, .04)) for a in np.linspace(-1.35, 1.35, 11)], *[tube(HAIR, [(k * .172, 1.85, .03), (k * .171, 1.775, .038), (k * .163, 1.715, .035)], [.022, .015, .006], 8, 8, squash=(.6, 1)) for k in (-1, 1)]], .011, 3000, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
+        parts.append(face.ear(k, SKIN))
+        white = ell('#e6ddd4', (k * face.EYE[0], face.EYE[1], ez), (r, r, r), seg=36, rows=26)
+        m = white.V[white.F].mean(1)
+        white.F = white.F[(m[:, 2] > ez) & (face.almond(m[:, 0], m[:, 1], k) < .001)]       # only what the lids can show
+        parts.append(white)
+        e = np.array([k * face.EYE[0], face.EYE[1], ez])
+        look = e + (0, .0012, 0)
+        parts += [ell('#2b1c12', look + (0, 0, r - .0052), (.0126, .0126, .0062), seg=18, rows=10), ell('#5b3d25', look + (0, 0, r - .0046), (.0108, .0108, .0062), seg=18, rows=10), ell('#080606', look + (0, 0, r - .0033), (.0052, .0052, .0056), seg=12, rows=8), ell('#ffffff', look + (.0038, .0042, r + .0012), (.0019, .0019, .0012), seg=6, rows=4)]
+        parts.append(ell('#c98476', e + (-k * .0245, -.001, .0135), (.0042, .0038, .004), seg=8, rows=6))
+        parts.append(tube('#2a1a13', face.lidline(k, True, out=.0008), [.0012] + [.0024] * 11 + [.0015], 6, 26))
+        parts.append(tube('#b57b66', face.lidline(k, False, out=.0002), [.0011] + [.0015] * 11 + [.0011], 5, 22))
+        rng = random.Random(5 + k)
+        for i in range(130):                                                                 # eyebrow, hair by hair
+            u = rng.random()
+            thick = .0068 * (1 - .72 * u) + .0012
+            bx, by = .024 + u * .083, 1.8175 + .0125 * math.sin(min(1, u * 1.18) * math.pi * .62) - .016 * max(0, u - .6) + rng.uniform(-1, 1) * thick
+            dx, dy = .0125, (.0095 * (1 - u) ** 1.5 - .0045 * u) + rng.uniform(-.0015, .0015)
+            p = [(k * (bx + dx * t), by + dy * t) for t in (0, .5, 1)]
+            parts.append(tube(rng.choice(('#7a563a', '#6a4a31', '#5a3d28')), [(q[0], q[1], z_at(*q) + .0006 + .0012 * (i_ == 1)) for i_, q in enumerate(p)], [.0007, .0009, .0003], 3, 3, round_ends=False))
+    hair = blend([ell(HAIR, (0, 1.86, -.045), (.174, .172, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .15, 1.745, -.06 - math.cos(a) * .128), (.03, .06, .036)) for a in np.linspace(-1.3, 1.3, 11)], *[tube(HAIR, [(k * .16, 1.85, .03), (k * .157, 1.785, .034), (k * .149, 1.725, .032)], [.02, .012, .004], 8, 8, squash=(.6, 1)) for k in (-1, 1)]], .0105, 3000, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
     t = np.arctan2(hair.V[:, 0], hair.V[:, 2] + .05)
-    hair.mix('#8a6240', (np.sin(t * 40 + hair.V[:, 1] * 30) * .5 + .5) ** 3 * .5).mix('#2c1a10', (np.sin(t * 31 - hair.V[:, 1] * 22) * .5 + .5) ** 5 * .6)
+    lock = np.sin(t * 46 + hair.V[:, 1] * 34 + 2 * np.sin(hair.V[:, 1] * 23))
+    hair.V += hair.normals() * (.0022 * lock)[:, None]
+    hair.mix('#7a5638', smooth(.2, 1, lock) * .45).mix('#2c1a10', smooth(-.1, -1, lock) * .6)
     parts.append(hair)
     return parts
 
