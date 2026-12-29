@@ -29,13 +29,24 @@ def body():
     torso.mix('T2', smooth(.25, 1.1, -f) * .32)
     torso.mix('T2', smooth(.82, .805, y))
     torso.mix('T2', (np.abs(y - 1.185) < .008) * (np.abs(x) > .02) * (z > .05) * .8)
-    collar = [tube('T2', [(.108 * math.sin(a), 1.497 - .03 * math.cos(a), -.018 + .108 * math.cos(a)) for a in np.linspace(.32, math.tau - .32, 22)], [.03] * 22, 9, 34, squash=(.62, 1.35)), *[plate('T2', [(-.0, 0), (.06, -.02), (.05, -.1), (.0, -.06)], .05, .01, (k * .055, 1.475, .1), (.5, k * 1.1, 0)) for k in (-1, 1)]]
-    neck = blend([tube(SKIN, [(0, 1.42, -.03), (0, 1.52, -.025), (0, 1.63, -.02)], [.108, .094, .092], 18, 8), *[tube(SKIN, [(k * .03, 1.46, .06), (k * .085, 1.64, -.01)], [.016, .022], 8, 5) for k in (-1, 1)], ell(SKIN, (0, 1.535, .062), (.018, .022, .018))], .011, 1100, SKIN, 2)
+    rows = []
+    for dr, h in ((.03, -.05), (.021, -.012), (.0155, .03), (.0125, .056), (.007, .061), (.001, .056), (-.002, .02), (-.002, -.05)):
+        row = []
+        for a in np.linspace(.2, math.tau - .2, 60):
+            up_, open_ = (1 + math.cos(a)) / 2, max(0, h) * .28 * math.exp(-((min(a, math.tau - a) - .2) / .34) ** 2)
+            row.append(((.112 + dr + open_ * 1.2) * math.sin(a), 1.478 + h - .028 * up_ - open_ * .5 + .0015 * math.sin(a * 9), -.026 + (.118 + dr + open_ * 1.6) * math.cos(a)))
+        rows.append(row)
+    band = grid(rows, 'T2', cap=False, closed=False)
+    if (band.normals()[:60] * (band.V[:60] - (0, 1.45, -.026))).sum() < 0:
+        band.F = band.F[:, ::-1]
+    band.mix('T1', smooth(1.5, 1.44, band.V[:, 1]) * .8)
+    collar = [band]
+    neck = blend([tube(SKIN, [(0, 1.42, -.03), (0, 1.52, -.025), (0, 1.63, -.02)], [.1, .093, .092], 18, 8), *[tube(SKIN, [(k * .03, 1.46, .06), (k * .085, 1.64, -.01)], [.016, .022], 8, 5) for k in (-1, 1)], ell(SKIN, (0, 1.535, .062), (.018, .022, .018))], .011, 1100, SKIN, 2)
     pockets = [box('T2', (k * .13, 1.0, .185), (.13, .13, .03), (0, k * .3, 0), .25, 2) for k in (-1, 1)] + [box(('T2', .8), (k * .13, 1.055, .195), (.14, .04, .03), (0, k * .3, 0), .3, 1) for k in (-1, 1)]
     collar += [tube('#2a2f33', [(0, 1.44, .15), (0, 1.32, .205), (0, 1.15, .212), (0, .98, .19), (0, .82, .197)], [.009] * 5, 5, 20)]
     collar += pockets + [cyl('#d8b02f', (0, 1.4 - i * .001, .19), (.008, .02, .006), seg=6) for i in range(1)] + [torus('#2a2420', (0, .83, 0), .262, .022, (0, 0, 0), 26, 6).tf(s=(1, 1, .76)), box('#b9a05a', (0, .83, .203), (.06, .05, .015), bev=.25)]
     pack = [box('#2b5a68', (0, 1.15, -.33), (.48, .56, .25), bev=.32, seg=3), box('#3c7686', (0, 1.0, -.47), (.36, .26, .12), bev=.35, seg=3), box('#234b57', (0, 1.32, -.34), (.5, .12, .28), bev=.4), tube('#f0c23c', [(-.15, 1.1, -.535), (0, 1.12, -.545), (.15, 1.1, -.535)], [.009] * 3, 5, 6), box('#f0c23c', (.15, 1.075, -.545), (.025, .05, .02), bev=.3, seg=1), tube('#234b57', [(-.07, 1.42, -.33), (0, 1.5, -.33), (.07, 1.42, -.33)], [.02] * 3, 6, 8), box('#f4eee2', (0, .99, -.535), (.12, .09, .02), bev=.3, seg=1)]
-    straps = [tube('#234b57', [(k * .19, 1.42, -.22), (k * .2, 1.475, -.02), (k * .21, 1.36, .19), (k * .225, 1.14, .25), (k * .25, .94, .17), (k * .24, .9, -.16)], [.048] * 6, 8, 18, squash=(1.0, .38)) for k in (-1, 1)]
+    straps = [tube('#234b57', [(k * .19, 1.42, -.22), (k * .2, 1.475, -.02), (k * .21, 1.36, .19), (k * .225, 1.14, .25), (k * .25, .94, .17), (k * .24, .9, -.16)], [.043] * 6, 10, 26, squash=(1.0, .2)) for k in (-1, 1)]
     for q in straps:
         q.V[:, 2] *= .9
     return [torso, collar, neck, pack, straps]
@@ -104,16 +115,16 @@ def fit(parts, k=.525, dy=0):
 
 
 def cap():
-    n = 28
+    n = 84
     rows = []
-    for t in np.linspace(0, 1, 10):
+    for t in np.linspace(0, 1, 14):
         y = 1.955 + .325 * math.sin(t * math.pi / 2)
         r = math.cos(t * math.pi / 2) ** .66
         rows.append([(max(r, .01) * .372 * math.sin(a), y + .012 * math.cos(a) * r, -.062 + max(r, .01) * .402 * math.cos(a)) for a in np.linspace(0, math.tau, n, endpoint=False)])
     crown = grid(rows, 'T3')
     a = np.arctan2(crown.V[:, 0], crown.V[:, 2] + .062)
-    seam = np.abs(((a / (math.pi / 3)) % 1) - .5) > .42
-    crown.mix('T4', seam * .55)
+    seam = np.abs(((a / (math.pi / 3)) % 1) - .5) > .47
+    crown.mix('T4', seam * .7)
     band = grid([[(.378 * math.sin(a), y, -.062 + .408 * math.cos(a)) for a in np.linspace(0, math.tau, n, endpoint=False)] for y in (1.94, 1.95, 1.995, 2.0)], 'T4', cap=False)
     # brim worn backwards
     rim = []
@@ -129,19 +140,50 @@ def cap():
     return [crown, band, top, under, edge, ell('T4', (0, 2.281, -.062), (.03, .016, .03), seg=10, rows=6)]
 
 
+def grip(o, col=SKIN):
+    """Hand closed around an upright pistol grip at the origin. o = side of the back of the hand (-1 for the right hand)."""
+    p = [ell(col, (o * .026, .002, -.026), (.026, .047, .036), (0, o * .5, 0), 16, 12), ell(col, (o * .012, .026, -.046), (.026, .024, .022), seg=12, rows=8), tube(col, [(o * .036, -.012, -.062), (o * .03, -.004, -.04), (o * .032, 0, -.01)], [.031, .031, .026], 12, 8)]
+    for i in range(1, 4):                              # three fingers wrap the grip, the index lies along the trigger guard
+        y, q = .034 - .0245 * i, 1 - .06 * i
+        p.append(tube(col, [(o * .036, y, -.018), (o * .05, y, .012), (o * .04, y - .002, .04), (o * .008, y - .004, .051), (-o * .022, y - .005, .042), (-o * .031, y - .005, .018)], [.0125 * q, .0142 * q, .0128 * q, .0126 * q, .0112 * q, .0098 * q], 9, 22))
+    p.append(tube(col, [(o * .036, .036, -.018), (o * .047, .038, .014), (o * .043, .041, .046), (o * .026, .042, .07), (o * .008, .042, .078)], [.0125, .0138, .0122, .011, .0094], 9, 20))
+    p.append(tube(col, [(o * .008, .022, -.05), (-o * .024, .036, -.036), (-o * .037, .041, -.008), (-o * .036, .04, .022)], [.018, .0165, .0135, .0105], 9, 16))
+    g = blend(p, .0046, 2300, col, 1)
+    x, y, z = g.V.T
+    knuckle = np.exp(-((z - .012) / .009) ** 2) * (x * o > .046)
+    return g.mix('#cf8a70', knuckle * .45).mix('#d08f76', smooth(.05, .075, z) * .3)
+
+
+def cradle(o, col=SKIN):
+    """Loose hand under the fore-end: palm up, fingers curled round the far side, thumb over the near side, so it also looks right with nothing in it. o = side the arm comes from."""
+    p = [ell(col, (0, -.014, -.002), (.046, .019, .046), (0, 0, o * .12), 16, 12), ell(col, (o * .034, -.004, -.024), (.024, .02, .03), seg=12, rows=8), tube(col, [(o * .088, -.022, -.068), (o * .055, -.016, -.036), (o * .02, -.013, -.008)], [.031, .029, .02], 12, 8)]
+    for i in range(4):
+        z, q = .037 - .0245 * i, (.95, 1, .96, .84)[i]
+        p.append(tube(col, [(o * .012, -.012, z * .9), (-o * .03, -.017, z), (-o * .05, .0, z + .002), (-o * .049, .024, z + .003), (-o * .03, .04 * q, z + .003), (-o * .008, .037 * q, z + .002)], [.0125 * q, .0142 * q, .0128 * q, .0122 * q, .0112 * q, .0096 * q], 9, 24))
+    p.append(tube(col, [(o * .034, 0, -.03), (o * .048, .016, -.01), (o * .04, .04, .008), (o * .014, .053, .016)], [.0175, .016, .0132, .0104], 9, 16))
+    g = blend(p, .0046, 2300, col, 1)
+    x, y, z = g.V.T
+    return g.mix('#cf8a70', np.exp(-((y + .004) / .009) ** 2) * (x * o < -.05) * .45)
+
+
 def arms():
     out = []
-    for pts, h, k in (([(-.27, .05, -.06), (-.41, -.15, .06), (-.42, -.25, .26), (-.31, -.21, .5)], (-.275, -.195, .55), 1), ([(.27, .05, -.06), (.38, -.18, .14), (.27, -.27, .42), (-.1, -.2, .7)], (-.2, -.185, .78), -1)):
-        up = tube('T1', pts, [.098, .084, .074, .052], 16, 44, round_ends=True)
-        d = np.linalg.norm(up.V - np.array(h), axis=1)
-        f = np.sin(d * 58 + 3 * np.sin(up.V[:, 0] * 26 + up.V[:, 1] * 9)) * .7 + np.sin(d * 97 + 4 * np.sin(up.V[:, 1] * 21)) * .4
-        up.V += up.normals() * (.0055 * f * (d > .36))[:, None]
-        up.mix('T2', smooth(.1, 1.1, -f) * (d > .36) * .3)
-        total = np.linalg.norm(np.array(pts[0]) - np.array(h))
-        up.mix(SKIN, smooth(.345, .335, d))
-        up.mix('T2', smooth(.33, .345, d) * smooth(.42, .405, d))
-        out += [up, hand(h, k=k).tf(-np.array(h)).tf(h, s=(.86, .86, .92))]
-    out.append(torus('#22282a', (-.36, -.237, .4), .061, .012, (1.3, 0, .5), 14, 5))
+    for pts, h, o, make in (([(-.27, .05, -.06), (-.41, -.15, .06), (-.42, -.25, .26), (-.311, -.207, .488)], (-.275, -.195, .55), -1, grip), ([(.27, .05, -.06), (.38, -.18, .14), (.27, -.27, .42), (-.112, -.207, .712)], (-.2, -.185, .78), 1, cradle)):
+        P = [np.array(q) for q in pts]
+        to = lambda t: tuple(P[2] + (P[3] - P[2]) * t)
+        end = .74 if o < 0 else .82
+        out.append(tube(SKIN, [to(.45), to(.75), pts[3]], [.047, .04, .033], 14, 12))
+        up = tube('T1', [*pts[:3], to(end)], [.098, .086, .073, .049], 18, 52)
+        d = np.linalg.norm(up.V - P[3], axis=1)
+        e = np.linalg.norm(up.V - P[1], axis=1)
+        f = np.sin(d * 58 + 3 * np.sin(up.V[:, 0] * 26 + up.V[:, 1] * 9)) * .55 + np.sin(d * 97 + 4 * np.sin(up.V[:, 1] * 21)) * .35 + .9 * np.sin(e * 85) * smooth(.17, .05, e)     # folds bunch up at the elbow
+        up.V += up.normals() * (.0058 * f)[:, None]
+        up.mix('T2', smooth(.1, 1.1, -f) * .3)
+        cuff = tube('T2', [to(end - .15), to(end - .07), to(end)], [.0565, .0555, .0535], 18, 10, round_ends=False)
+        rib = np.sin(np.arange(len(cuff.V)) * math.tau / 3)
+        hem = tube('T2', [to(end - .012), to(end + .004)], [.0535, .047], 18, 3)
+        cuff.V += cuff.normals() * (.0006 * rib)[:, None]
+        out += [up, cuff, hem, make(o).tf(h)]
     return out
 
 
