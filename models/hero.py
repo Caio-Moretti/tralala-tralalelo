@@ -16,15 +16,20 @@ def hand(c, fwd=(0, 0, 1), k=1, col=SKIN):
 
 
 def body():
-    torso = blend([ell('T1', (0, 1.24, 0), (.3, .22, .205), seg=26), ell('T1', (0, 1.0, 0), (.25, .24, .185), seg=26), *[ell('T1', (k * .27, 1.345, -.01), (.105, .1, .11)) for k in (-1, 1)], *[ell('T1', (k * .12, 1.29, .1), (.13, .1, .1)) for k in (-1, 1)], *[tube('T1', [(k * .08, 1.47, -.03), (k * .24, 1.4, -.03)], [.07, .075], 10, 6) for k in (-1, 1)], cyl('T1', (0, .84, 0), (.262, .13, .195), seg=26)], .019, 5200, 'T1', 3)
+    torso = blend([ell('T1', (0, 1.26, -.005), (.305, .21, .2), seg=26), ell('T1', (0, 1.02, 0), (.243, .24, .178), seg=26), *[ell('T1', (k * .3, 1.35, -.015), (.105, .095, .108)) for k in (-1, 1)], *[ell('T1', (k * .125, 1.29, .095), (.14, .09, .095), (0, 0, k * .15)) for k in (-1, 1)],
+                   *[ell('T1', (k * .13, 1.3, -.1), (.13, .13, .09)) for k in (-1, 1)], *[tube('T1', [(k * .05, 1.52, -.045), (k * .15, 1.455, -.04), (k * .3, 1.405, -.025)], [.065, .075, .07], 10, 8) for k in (-1, 1)], cyl('T1', (0, .85, 0), (.268, .14, .2), seg=26)], .017, 6800, 'T1', 3)
     x, y, z = torso.V.T
-    f = np.sin(y * 44 + 5 * np.sin(x * 9 + z * 5)) + .6 * np.sin(y * 27 - 4 * np.sin(x * 13))
-    torso.V += torso.normals() * (.0045 * f * smooth(1.3, 1.0, y))[:, None]
-    torso.mix('T2', smooth(.3, 1.5, -f) * smooth(1.35, 1.1, y) * .55)
+    # cloth hangs from the shoulders, creases at the armpits and gathers above the hem
+    drape = np.sin(x * 26 + 3 * np.sin(y * 7 + z * 4) + z * 9) * smooth(1.32, 1.15, y) * smooth(.84, .95, y)
+    armpit = np.sin((np.abs(x) * .8 + y) * 62 + 2 * np.sin(z * 14)) * smooth(.12, .26, np.abs(x)) * smooth(1.4, 1.3, y) * smooth(1.08, 1.2, y)
+    hem = np.sin(y * 58 + 4 * np.sin(x * 11 + z * 7)) * smooth(1.04, .92, y)
+    f = drape * .7 + armpit * .9 + hem * .8
+    torso.V += torso.normals() * (.0052 * f)[:, None]
+    torso.mix('T2', smooth(.25, 1.1, -f) * .32)
     torso.mix('T2', smooth(.82, .805, y))
     torso.mix('T2', (np.abs(y - 1.185) < .008) * (np.abs(x) > .02) * (z > .05) * .8)
-    collar = [torus('T2', (0, 1.475, .0), .108, .03, (.16, 0, 0), 22, 8), *[plate('T2', [(-.0, 0), (.06, -.02), (.05, -.1), (.0, -.06)], .05, .01, (k * .055, 1.475, .1), (.5, k * 1.1, 0)) for k in (-1, 1)]]
-    neck = blend([tube(SKIN, [(0, 1.43, -.02), (0, 1.62, -.01)], [.09, .082], 16, 6), *[tube(SKIN, [(k * .03, 1.46, .06), (k * .085, 1.64, -.01)], [.018, .02], 8, 5) for k in (-1, 1)]], .014, 700, SKIN, 2)
+    collar = [tube('T2', [(.108 * math.sin(a), 1.497 - .03 * math.cos(a), -.018 + .108 * math.cos(a)) for a in np.linspace(.32, math.tau - .32, 22)], [.03] * 22, 9, 34, squash=(.62, 1.35)), *[plate('T2', [(-.0, 0), (.06, -.02), (.05, -.1), (.0, -.06)], .05, .01, (k * .055, 1.475, .1), (.5, k * 1.1, 0)) for k in (-1, 1)]]
+    neck = blend([tube(SKIN, [(0, 1.42, -.03), (0, 1.52, -.025), (0, 1.63, -.02)], [.108, .094, .092], 18, 8), *[tube(SKIN, [(k * .03, 1.46, .06), (k * .085, 1.64, -.01)], [.016, .022], 8, 5) for k in (-1, 1)], ell(SKIN, (0, 1.535, .062), (.018, .022, .018))], .011, 1100, SKIN, 2)
     pockets = [box('T2', (k * .13, 1.0, .185), (.13, .13, .03), (0, k * .3, 0), .25, 2) for k in (-1, 1)] + [box(('T2', .8), (k * .13, 1.055, .195), (.14, .04, .03), (0, k * .3, 0), .3, 1) for k in (-1, 1)]
     collar += [tube('#2a2f33', [(0, 1.44, .15), (0, 1.32, .205), (0, 1.15, .212), (0, .98, .19), (0, .82, .197)], [.009] * 5, 5, 20)]
     collar += pockets + [cyl('#d8b02f', (0, 1.4 - i * .001, .19), (.008, .02, .006), seg=6) for i in range(1)] + [torus('#2a2420', (0, .83, 0), .262, .022, (0, 0, 0), 26, 6).tf(s=(1, 1, .76)), box('#b9a05a', (0, .83, .203), (.06, .05, .015), bev=.25)]
@@ -37,11 +42,14 @@ def body():
 
 def head():
     """Young man's head at human size: chin at y = 1.55, crown at 2.02."""
-    socket = [ell(SKIN, (k * .07, 1.778, .215), (.04, .024, .04), (0, k * .35, 0), 14, 10) for k in (-1, 1)]
-    nostril = [ell(SKIN, (k * .014, 1.693, .222), (.008, .009, .012), seg=8, rows=6) for k in (-1, 1)]
-    hd = blend([ell(SKIN, (0, 1.825, -.03), (.178, .19, .212), seg=30, rows=22), ell(SKIN, (0, 1.7, .035), (.142, .135, .155), seg=26), ell(SKIN, (0, 1.592, .115), (.06, .042, .055)), ell(SKIN, (0, 1.625, .06), (.115, .065, .11)),
-                *[ell(SKIN, (k * .09, 1.728, .1), (.045, .036, .05)) for k in (-1, 1)], ell(SKIN, (0, 1.822, .15), (.125, .026, .05)), tube(SKIN, [(0, 1.8, .185), (0, 1.75, .213), (0, 1.708, .232)], [.015, .017, .023], 10, 8), *[ell(SKIN, (k * .02, 1.702, .212), (.016, .014, .018)) for k in (-1, 1)],
-                ell(SKIN, (0, 1.648, .165), (.055, .022, .025))], .0105, 5200, SKIN, 3, [*socket, *nostril])
+    socket = [ell(SKIN, (k * .07, 1.778, .213), (.039, .021, .04), (0, k * .35, k * -.08), 14, 10) for k in (-1, 1)]
+    nostril = [ell(SKIN, (k * .014, 1.69, .218), (.0075, .008, .011), seg=8, rows=6) for k in (-1, 1)]
+    hd = blend([ell(SKIN, (0, 1.835, -.035), (.176, .182, .212), seg=30, rows=22), ell(SKIN, (0, 1.72, .03), (.142, .135, .15), seg=26), ell(SKIN, (0, 1.583, .122), (.05, .035, .045)), *[ell(SKIN, (k * .022, 1.58, .135), (.026, .024, .026)) for k in (-1, 1)], ell(SKIN, (0, 1.625, .065), (.108, .062, .1)),
+                *[tube(SKIN, [(k * .14, 1.72, -.03), (k * .122, 1.645, .0), (k * .08, 1.6, .08), (k * .03, 1.58, .122)], [.036, .042, .036, .03], 10, 12) for k in (-1, 1)],          # jaw line
+                *[tube(SKIN, [(k * .148, 1.748, .02), (k * .112, 1.738, .098), (k * .07, 1.722, .138)], [.024, .037, .034], 10, 10) for k in (-1, 1)],                                       # cheekbones
+                *[tube(SKIN, [(k * .02, 1.812, .178), (k * .07, 1.826, .168), (k * .125, 1.812, .115)], [.02, .024, .02], 9, 10) for k in (-1, 1)],                                        # brow ridge
+                *[ell(SKIN, (k * .085, 1.672, .095), (.052, .06, .06)) for k in (-1, 1)], ell(SKIN, (0, 1.868, .085), (.125, .06, .085)), tube(SKIN, [(0, 1.812, .184), (0, 1.768, .201), (0, 1.73, .219), (0, 1.709, .23)], [.018, .018, .02, .0225], 10, 12), *[ell(SKIN, (k * .023, 1.702, .204), (.0175, .0155, .023)) for k in (-1, 1)],
+                ell(SKIN, (0, 1.65, .165), (.056, .026, .026))], .0092, 7600, SKIN, 3, [*socket, *nostril])
     x, y, z = hd.V.T
     n = np.sin(x * 90 + 2 * np.sin(y * 60)) + np.sin(y * 110 + z * 70)
     hd.mix('#d99a78', smooth(.6, 1.8, n) * .18)
@@ -49,25 +57,27 @@ def head():
         hd.mix('#d9826a', smooth(1.3, .2, np.hypot((x - k * .095) / .055, (y - 1.71) / .04)) * (z > .05) * .35)
         hd.mix('#a8705a', smooth(1.25, .7, np.hypot((x - k * .07) / .05, (y - 1.776) / .03)) * (z > .1) * .55)
     hd.mix('#d98a70', smooth(1.2, .2, np.hypot(x / .03, (y - 1.71) / .02)) * (z > .19) * .4)
-    hd.mix('#8d6a58', smooth(1.665, 1.6, y) * (z > .0) * smooth(.4, 1.4, n + .8) * .35)      # stubble
+    beard = np.maximum(smooth(1.668, 1.61, y + .35 * np.abs(x) * (z < .12)), smooth(.03, .018, np.abs(y - 1.674) + .35 * np.abs(x)) * (z > .16)) * smooth(-.09, -.02, z)
+    hd.mix('#6d5648', beard * (.3 + .16 * np.sin(x * 310) * np.sin(y * 290 + z * 170)))      # stubble
+    hd.mix('#c98a6c', smooth(1.0, .3, np.hypot(x / .03, (y - 1.62) / .008)) * (z > .14) * .4)
     parts = [hd]
     for k in (-1, 1):
         ear = blend([ell(SKIN, (k * .182, 1.755, -.02), (.018, .05, .032), (0, k * .35, 0)), ell(SKIN, (k * .185, 1.715, -.012), (.014, .02, .018))], .007, 420, SKIN, 2)
         ear.mix('#b06f58', smooth(1, .4, np.hypot((ear.V[:, 1] - 1.755) / .034, (ear.V[:, 2] + .012) / .018)) * (np.abs(ear.V[:, 0]) > .186) * .7)
-        e = np.array([k * .068, 1.777, .166])
-        r = .0285
-        parts += [ear, ell('#f1ece6', e, (r, r, r), seg=16, rows=12), ell('#5f7f4e', e + (0, 0, .0195), (.0135, .0135, .0105), seg=14, rows=8), ell('#0c0a0a', e + (0, 0, .0255), (.0062, .0062, .0055), seg=10, rows=7), ell('#ffffff', e + (.005, .006, .0305), (.0024,) * 3, seg=6, rows=4)]
+        e = np.array([k * .067, 1.777, .158])
+        r = .0272
+        parts += [ear, ell('#f1ece6', e, (r, r, r), seg=16, rows=12), ell('#4a3a26', e + (0, 0, .0195), (.0135, .0135, .0105), seg=14, rows=8), ell('#0c0a0a', e + (0, 0, .0255), (.0062, .0062, .0055), seg=10, rows=7), ell('#ffffff', e + (.005, .006, .0305), (.0024,) * 3, seg=6, rows=4)]
         for s_, c in ((1, '#c98f72'), (-1, '#d39a7c')):
             lid = ell(c, (0, 0, 0), (r * 1.14,) * 3, seg=18, rows=14)
             m = lid.V[lid.F].mean(1)
-            lid.F = lid.F[(m[:, 1] * s_ > (.0135 if s_ > 0 else .017))]
+            lid.F = lid.F[(m[:, 1] * s_ > (.0088 if s_ > 0 else .0148))]
             parts.append(lid.tf(e, (.12 * s_, 0, 0)))
-        parts.append(tube('#241812', [e + (-.027, .011, .024), e + (0, .0165, .031), e + (.028, .009, .021)], [.0022, .0035, .0022], 5, 8))
-        parts.append(tube(HAIR, [(k * .028, 1.812, .206), (k * .07, 1.826, .196), (k * .115, 1.812, .158)], [.006, .0095, .004], 7, 10, squash=(1, .8)))
-    up = tube('#b8685a', [(-.05, 1.646, .158), (-.02, 1.655, .184), (0, 1.651, .188), (.02, 1.655, .184), (.05, 1.646, .158)], [.003, .008, .008, .008, .003], 8, 16)
-    lo = tube('#c67767', [(-.045, 1.642, .16), (0, 1.633, .188), (.045, 1.642, .16)], [.003, .0105, .003], 8, 14)
-    parts += [up, lo, tube('#5e2a26', [(-.048, 1.645, .163), (0, 1.644, .194), (.048, 1.645, .163)], [.002, .0026, .002], 5, 12)]
-    hair = blend([ell(HAIR, (0, 1.85, -.05), (.187, .178, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .165, 1.745, -.06 - math.cos(a) * .135), (.034, .06, .04)) for a in np.linspace(-1.35, 1.35, 11)], *[rod(HAIR, (x_, 1.96, .06), (x_ * 1.25 + .015, 1.945 + .02 * math.sin(x_ * 50), .15), .036, .012, 7) for x_ in np.linspace(-.1, .1, 6)]], .0125, 2400, HAIR, 1, [ell(HAIR, (0, 1.71, .2), (.2, .18, .165), seg=24)])
+        parts.append(tube('#241812', [e + (-.026, .0065, .022), e + (0, .0112, .0302), e + (.027, .005, .02)], [.0018, .003, .002], 5, 8))
+        parts.append(tube(HAIR, [(k * .026, 1.812, .2), (k * .066, 1.826, .1955), (k * .118, 1.813, .147)], [.0065, .0085, .0035], 7, 12, squash=(1, .7)))
+    up = tube('#b5705f', [(-.05, 1.645, .163), (-.02, 1.655, .186), (0, 1.652, .19), (.02, 1.655, .186), (.05, 1.645, .163)], [.002, .0052, .0056, .0052, .002], 8, 16)
+    lo = tube('#bd7766', [(-.045, 1.642, .16), (0, 1.636, .183), (.045, 1.642, .16)], [.002, .0078, .002], 8, 14)
+    parts += [up, lo, tube('#5e2a26', [(-.048, 1.645, .163), (0, 1.6445, .1905), (.048, 1.645, .163)], [.002, .0026, .002], 5, 12)]
+    hair = blend([ell(HAIR, (0, 1.85, -.05), (.187, .178, .2), seg=30, rows=20), *[ell(HAIR, (math.sin(a) * .165, 1.745, -.06 - math.cos(a) * .135), (.034, .06, .04)) for a in np.linspace(-1.35, 1.35, 11)], *[tube(HAIR, [(k * .172, 1.85, .03), (k * .171, 1.775, .038), (k * .163, 1.715, .035)], [.022, .015, .006], 8, 8, squash=(.6, 1)) for k in (-1, 1)]], .011, 3000, HAIR, 1, [ell(HAIR, (0, 1.7, .2), (.178, .19, .16), seg=24)])
     t = np.arctan2(hair.V[:, 0], hair.V[:, 2] + .05)
     hair.mix('#8a6240', (np.sin(t * 40 + hair.V[:, 1] * 30) * .5 + .5) ** 3 * .5).mix('#2c1a10', (np.sin(t * 31 - hair.V[:, 1] * 22) * .5 + .5) ** 5 * .6)
     parts.append(hair)
@@ -85,18 +95,18 @@ def cap():
     n = 28
     rows = []
     for t in np.linspace(0, 1, 10):
-        y = 1.955 + .33 * math.sin(t * math.pi / 2)
-        r = math.cos(t * math.pi / 2)
-        rows.append([(max(r, .01) * .43 * math.sin(a), y, -.03 + max(r, .01) * .405 * math.cos(a)) for a in np.linspace(0, math.tau, n, endpoint=False)])
+        y = 1.955 + .325 * math.sin(t * math.pi / 2)
+        r = math.cos(t * math.pi / 2) ** .66
+        rows.append([(max(r, .01) * .372 * math.sin(a), y + .012 * math.cos(a) * r, -.062 + max(r, .01) * .402 * math.cos(a)) for a in np.linspace(0, math.tau, n, endpoint=False)])
     crown = grid(rows, 'T3')
-    a = np.arctan2(crown.V[:, 0], crown.V[:, 2] + .03)
+    a = np.arctan2(crown.V[:, 0], crown.V[:, 2] + .062)
     seam = np.abs(((a / (math.pi / 3)) % 1) - .5) > .42
     crown.mix('T4', seam * .55)
-    band = grid([[(.437 * math.sin(a), y, -.03 + .412 * math.cos(a)) for a in np.linspace(0, math.tau, n, endpoint=False)] for y in (1.94, 1.95, 1.995, 2.0)], 'T4', cap=False)
+    band = grid([[(.378 * math.sin(a), y, -.062 + .408 * math.cos(a)) for a in np.linspace(0, math.tau, n, endpoint=False)] for y in (1.94, 1.95, 1.995, 2.0)], 'T4', cap=False)
     # brim worn backwards
     rim = []
     for t in np.linspace(0, 1, 7):
-        rim.append([(math.sin(a) * (.36 + .03 * t), 1.965 - .07 * t * t + .05 * math.cos(a) * 0 - .03 * abs(math.sin(a)) * t, -.03 - math.cos(a * .92) * (.37 + .3 * t)) for a in np.linspace(-1.15, 1.15, 15)])
+        rim.append([(math.sin(a) * (.35 - .01 * t), 1.962 - .06 * t * t - .1 * abs(math.sin(a)) ** 2.2 * t, -.062 - math.cos(a * .92) * (.375 + .27 * t)) for a in np.linspace(-1.15, 1.15, 15)])
     top = grid(rim, 'T4', cap=False, closed=False)
     under = top.copy()
     under.V = under.V - (0, .03, 0)
@@ -104,17 +114,17 @@ def cap():
     edge = tube('T4', [np.array(p) - (0, .015, 0) for p in rim[-1]], [.02] * 15, 6, 22)
     if np.mean(top.normals()[:, 1]) < 0:
         top.F, under.F = top.F[:, ::-1], under.F[:, ::-1]
-    return [crown, band, top, under, edge, ell('T4', (0, 2.29, -.03), (.045, .03, .045), seg=10, rows=6)]
+    return [crown, band, top, under, edge, ell('T4', (0, 2.281, -.062), (.03, .016, .03), seg=10, rows=6)]
 
 
 def arms():
     out = []
     for pts, h, k in (([(-.27, .05, -.06), (-.41, -.15, .06), (-.42, -.25, .26), (-.31, -.21, .5)], (-.275, -.195, .55), 1), ([(.27, .05, -.06), (.38, -.18, .14), (.27, -.27, .42), (-.1, -.2, .7)], (-.2, -.185, .78), -1)):
-        up = tube('T1', pts, [.088, .078, .064, .049], 14, 40, round_ends=True)
+        up = tube('T1', pts, [.098, .084, .074, .052], 16, 44, round_ends=True)
         d = np.linalg.norm(up.V - np.array(h), axis=1)
-        f = np.sin(d * 75 + 3 * np.sin(up.V[:, 0] * 30))
-        up.V += up.normals() * (.004 * f * (d > .36))[:, None]
-        up.mix('T2', smooth(.2, 1, -f) * (d > .36) * .5)
+        f = np.sin(d * 58 + 3 * np.sin(up.V[:, 0] * 26 + up.V[:, 1] * 9)) * .7 + np.sin(d * 97 + 4 * np.sin(up.V[:, 1] * 21)) * .4
+        up.V += up.normals() * (.0055 * f * (d > .36))[:, None]
+        up.mix('T2', smooth(.1, 1.1, -f) * (d > .36) * .3)
         total = np.linalg.norm(np.array(pts[0]) - np.array(h))
         up.mix(SKIN, smooth(.345, .335, d))
         up.mix('T2', smooth(.33, .345, d) * smooth(.42, .405, d))
@@ -129,7 +139,7 @@ def fists(k):
     y = up.V[:, 1]
     f = np.sin(y * 85 + 3 * np.sin(up.V[:, 0] * 30))
     up.V += up.normals() * (.004 * f)[:, None]
-    up.mix('T2', smooth(.2, 1, -f) * .5)
+    up.mix('T2', smooth(.1, 1.1, -f) * .26)
     fore = tube('T1', [(0, .03, 0), (0, -.06, 0), (0, -.13, 0), (0, -.165, 0)], [.065, .068, .064, .06], 14, 14)
     fore.mix('T2', smooth(-.12, -.135, fore.V[:, 1]))
     skin = [tube(SKIN, [(0, -.12, 0), (0, -.2, .004), (0, -.27, 0)], [.062, .056, .044], 12, 10), ell(SKIN, (0, -.33, 0), (.056, .062, .05))]
@@ -155,14 +165,14 @@ def cloth(g, amp, col):
 
 def thigh():
     """Hip at the origin, knee at y = KNEE."""
-    t = cloth(tube('#46525c', [(0, .1, -.01), (0, -.14, .012), (0, -.42, .02), (0, -.64, .008), (0, KNEE - .02, 0)], [.178, .176, .146, .124, .118], 18, 26), .006, '#2f3941')
+    t = cloth(tube('#46525c', [(-.02, .12, -.012), (-.012, -.06, .004), (0, -.26, .02), (0, -.46, .018), (0, -.64, .006), (0, KNEE - .02, 0)], [.188, .19, .166, .14, .122, .119], 20, 30), .008, '#2f3941')
     t.mix('#2f3941', smooth(.012, .005, np.abs(t.V[:, 2])) * (np.abs(t.V[:, 0]) > .06) * .7)            # side seam
     return [t, box('#3b464f', (.158, -.33, .01), (.045, .2, .17), (0, 0, .07), .25), box('#333d45', (.166, -.25, .01), (.05, .055, .18), (0, 0, .07), .3)]
 
 
 def shin():
     """Knee at the origin, sole at y = SOLE: trousers tucked into a laced boot."""
-    t = cloth(tube('#46525c', [(0, .02, 0), (0, -.1, -.004), (0, -.25, -.022), (0, -.42, -.03), (0, -.5, -.035)], [.12, .117, .124, .108, .1], 18, 22), .006, '#2f3941')
+    t = cloth(tube('#46525c', [(0, .02, 0), (0, -.09, -.004), (0, -.22, -.028), (0, -.33, -.034), (0, -.42, -.034), (0, -.5, -.036)], [.12, .117, .128, .122, .124, .1], 20, 30), .009, '#2f3941')
     pad = [box('#23292d', (0, -.03, .1), (.17, .2, .07), (-.06, 0, 0), .42, 3), box('#343d42', (0, -.03, .134), (.11, .12, .025), (-.06, 0, 0), .4), *[torus('#23292d', (0, y, -.005), .12, .01, seg=18, k=4) for y in (.035, -.1)]]
     b = join(shoe('#3d3027', '#231b16', False, '#17130f'))
     b.V = (b.V - (0, -1.38, 0)) * (.56, .6, .56) + (0, SOLE, -.005)
@@ -279,10 +289,10 @@ def boot():
     return [g, shaft, cuff, laces, strap]
 
 
-def small(parts, k=.78):
-    """Head and headwear at human size, resting on the same neck."""
+def small(parts, k=.7):
+    """Head and headwear at human size, resting on the same neck. index.html headSize() does the same to hats and glasses."""
     g = join([parts])
-    g.V = (g.V - (0, 1.56, -.02)) * k + (0, 1.56, -.02)
+    g.V = (g.V - (0, 1.56, -.02)) * (k * .94, k, k) + (0, 1.535, -.02)
     return g
 
 
@@ -297,7 +307,7 @@ def lean(parts):
 def build():
     b, h = lean(body()), small(head())
     model('herobody', [b, h], .6, .18)
-    model('herocap', small(fit(cap(), .56, .004)), .5, .1, others=h)
+    model('herocap', small(fit(cap(), .575, .002)), .5, .1, others=h)
     model('heroarms', arms(), .5, .2)
     for k, n in ((1, 'L'), (-1, 'R')):
         for part, end in zip(fists(k), ('up', 'low')):
