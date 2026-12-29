@@ -151,7 +151,7 @@ else{
 const $=i=>document.getElementById(i),T=THREE,TAU=Math.PI*2,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const HALF=143,CELL=2,GN=143,WAVES=16,BLOCKS=6; // the playable city is BLOCKS streets to each side of the square
+const BLOCKS=12,HALF=22*BLOCKS+11,CELL=2,GN=HALF,WAVES=16,CORE=6,EDGE=BLOCKS+2; // the playable city is BLOCKS streets to each side of the square. Only the CORE is modelled; the rest borrows its pieces
 
 // Weapons: hit damage, seconds between shots, magazine, starting reserve.
 // c, w: colour and width of the shot. pierce, bounce, chain, burn: what the shot does besides hitting
@@ -334,11 +334,11 @@ let seedN=7;const sr=(a=0,b=1)=>{seedN=(seedN*48271)%2147483647;return a+(b-a)*s
 const boxes=[]; // solid boxes: x0,x1,z0,z1,y1
 const solid=(x,z,w,d,h)=>boxes.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,y1:h});
 const groundM=new T.MeshPhongMaterial({shininess:46,specular:'#59626a',map:tex(...(matchMedia('(pointer:coarse)').matches?[2048,2048]:[4096,4096]),(c,w)=>{
- const k=w/400,X=v=>(v+200)*k;c.fillStyle='#77706a';c.fillRect(0,0,w,w);
+ const k=w/286,X=v=>(v+143)*k;c.fillStyle='#77706a';c.fillRect(0,0,w,w);
  for(let i=0;i<2200;i++){c.fillStyle=['#6d6661','#827a72','#8b7b69'][i%3]+'88';c.beginPath();c.ellipse(rnd(0,w),rnd(0,w),rnd(4,40),rnd(3,20),rnd(0,3),0,TAU);c.fill()}
- for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){if(Math.abs(i)+Math.abs(j)<2)continue;c.fillStyle=park(i,j)?'#6f7d4d':'#a89b8b';c.fillRect(X(i*22-7.6),X(j*22-7.6),15.2*k,15.2*k);c.strokeStyle='#8b7f72';c.lineWidth=2;c.strokeRect(X(i*22-7.6),X(j*22-7.6),15.2*k,15.2*k)}
+ for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){if(Math.abs(i)+Math.abs(j)<2)continue;c.fillStyle=park(i,j)?'#6f7d4d':'#a89b8b';c.fillRect(X(i*22-7.6),X(j*22-7.6),15.2*k,15.2*k);c.strokeStyle='#8b7f72';c.lineWidth=2;c.strokeRect(X(i*22-7.6),X(j*22-7.6),15.2*k,15.2*k)}
 for(let i=0;i<0;i++){const x=rnd(0,w),y=rnd(0,w),a=rnd(10,46);c.fillStyle='#4f6469aa';c.beginPath();c.ellipse(x,y,a,a*.55,rnd(0,3),0,TAU);c.fill();c.fillStyle='#9fb6b9aa';c.beginPath();c.ellipse(x-a*.15,y-a*.1,a*.7,a*.3,rnd(0,3),0,TAU);c.fill()}
-})}),ground=mesh(new T.PlaneGeometry(400,400),groundM,true);
+})}),ground=mesh(new T.PlaneGeometry(682,682),groundM,true);{const m=groundM.map;m.wrapS=m.wrapT=T.RepeatWrapping;m.repeat.set(682/286,682/286);m.offset.set(-198/286,-198/286)}
 // asphalt: loose stones, wheel tracks, patches, tar and cracks, wet in the low spots. Pavement: slabs with dirty joints and a kerb. Parks: grass
 groundM.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.uniforms.wallT={value:wallT};q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWp=vec3(position.x,0.,-position.y);');
  q.fragmentShader='varying vec3 vWp;uniform sampler2D wallT;float wet=0.;'+ENV+NOISE+`float vo(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++){vec2 g=vec2(x,y),o=vec2(sh(vec3(i+g,1.)),sh(vec3(i+g,7.)));float d=length(g+o-f);if(d<a){b=a;a=d;}else b=min(b,d);}return b-a;}`+'\n'+q.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -390,9 +390,10 @@ const far3=[],roof=new T.MeshLambertMaterial({color:'#6e625c'}),plaster=new T.Me
 const CEIL=4.2,UPPER=4.4,THIRD=8.8,TOP=12.8,FLOORS=[0,1,2],houses=[],panes=[],lamps=[],nooks=[],tones=['#b98a72','#8fa3a0','#cdb491','#9a7063'],edges=['#7b5145','#566b69','#8c7355','#5f463d'];
 const fit={},PAPER=[['#d8c7a3','#8f7452'],['#9fb8b2','#5d7a78'],['#d3a58f','#8a5a4c'],['#b7bf98','#6f7d54'],['#c9b3c4','#7c6480']],QUAD=new T.PlaneGeometry(1,1);
 const STEPS=11,TREAD=6.3/STEPS;
-function building(x,z,w,d,h,open){
- const y0=open?TOP:0,H=h-y0,g=new T.BoxGeometry(w,H,d),u=g.attributes.uv,off=rnd(0,4)|0,look=Math.random()*4|0;
- for(let f=0;f<6;f++){const a=f<2?d:w;for(let i=0;i<4;i++){const k=f*4+i;u.setXY(k,u.getX(k)*a/12+off*.25,u.getY(k)*H/13)}}
+const MADE={},HOMES=new Map(),hk=(x,z)=>Math.round(x/22)*1000+Math.round(z/22);
+function building(x,z,w,d,h,open,like){
+ if(like)h=like.h;const y0=open?TOP:0,H=h-y0,g=like?like.g:new T.BoxGeometry(w,H,d),u=g.attributes.uv,off=like?like.off:rnd(0,4)|0,look=like?like.look:Math.random()*4|0,X0=like?like.x:x,Z0=like?like.z:z;MADE[hk(x,z)]={x,z,h,g,off,look};
+ if(!like)for(let f=0;f<6;f++){const a=f<2?d:w;for(let i=0;i<4;i++){const k=f*4+i;u.setXY(k,u.getX(k)*a/12+off*.25,u.getY(k)*H/13)}}
  const m=facades[look],q=mesh(g,[m,m,roof,open?plaster:roof,m,m]);q.position.set(x,y0+H/2,z);scene.add(q);far3.push(q);
  deco.push(b('#5d504c',[x,h+.3,z+d/2-.2],[w+.6,1,.7]),b('#5d504c',[x,h+.3,z-d/2+.2],[w+.6,1,.7]),b('#5d504c',[x+w/2-.2,h+.3,z],[.7,1,d]),b('#5d504c',[x-w/2+.2,h+.3,z],[.7,1,d]));
  if(!open)return;
@@ -400,15 +401,15 @@ function building(x,z,w,d,h,open){
  deco.push(mo('aircon',[x+rnd(-4,4),h,z+rnd(-4,4)],[0,rnd(0,6),0],1.3));
  const s=Math.random()*4|0,o2=rnd(-3,3),a=s*Math.PI/2,c=Math.cos(a),n=Math.sin(a);for(let y=TOP+2;y<h-2;y+=3.2)deco.push(mo('balcony',[x+n*(w/2+.02)+c*o2,y,z+c*(d/2+.02)-n*o2],[0,a,0]));
  // the inside is the same on every screen: it depends only on where the building stands
- const turn=Math.round((x+z)/22)&1,kids=[{x0:x-6,x1:x+6,z0:z-6,z1:z+6,y0:TOP,y1:h,lid:1,up:{h:H,w,off}}],wall=tones[look],dark=edges[look],house={x0:x-6,x1:x+6,z0:z-6,z1:z+6,y1:h,kids};
+ const turn=Math.round((X0+Z0)/22)&1,kids=[{x0:x-6,x1:x+6,z0:z-6,z1:z+6,y0:TOP,y1:h,lid:1,up:{h:H,w,off}}],wall=tones[look],dark=edges[look],house={x0:x-6,x1:x+6,z0:z-6,z1:z+6,y1:h,kids,panes:[]};
  // local (along the wall, out of the wall) to world; doors look along z, or along x when turned
  const at=(lx,lz,y=0)=>turn?V(x+lz,y,z+lx):V(x+lx,y,z+lz);
  const add=(lx,lz,sx,sz,lo,hi,col,hard=1)=>{if(turn)[lx,lz,sx,sz]=[lz,lx,sz,sx];if(col)deco.push(b(col,[x+lx,(lo+hi)/2,z+lz],[sx,hi-lo,sz]));const k={x0:x+lx-sx/2,x1:x+lx+sx/2,z0:z+lz-sz/2,z1:z+lz+sz/2,y0:lo,y1:hi};if(hard)kids.push(k);return k};
  // a flat painted panel; f is the way it faces: 0 +z, 1 +x, 2 -z, 3 -x (local), 4 up
  const yawOf=f=>{const v=[[0,1],[1,0],[0,-1],[-1,0]][f];return turn?Math.atan2(v[1],v[0]):Math.atan2(v[0],v[1])};
  const panel=(col,lx,lz,y,l,t,f)=>{const p=at(lx,lz,y);deco.push(f===4?part(QUAD,col,[p.x,p.y,p.z],[-Math.PI/2,0,0],turn?[t,l,1]:[l,t,1]):part(QUAD,col,[p.x,p.y,p.z],[0,yawOf(f),0],[l,t,1]))};
- const pane=(lx,lz,sx,sz,y)=>{const k=add(lx,lz,sx,sz,y+1,y+3.2,0);k.glass=panes.length+1;k.home=house;panes.push(k)};
- const v=Math.abs(Math.round(x/22)*7+Math.round(z/22)*13);
+ const pane=(lx,lz,sx,sz,y)=>{const k=add(lx,lz,sx,sz,y+1,y+3.2,0);k.glass=panes.length+1;k.home=house;panes.push(k);house.panes.push(k)};
+ const v=Math.abs(Math.round(X0/22)*7+Math.round(Z0/22)*13);
  for(const fl of FLOORS){const y=fl*UPPER,roofY=fl>1?TOP:y+UPPER,[light,deep]=PAPER[(v+fl*2)%5];
   // a stretch of wall with paper on the inside, darker up to the window sills, and a skirting board
   const inner=(p,D,l,lo,hi,side)=>{const e=Math.sign(D),q=5.69*e,f=side?(e>0?3:1):(e>0?2:0),P2=(o,c,a,z2)=>side?panel(c,q-e*o,p,(a+z2)/2,l,z2-a,f):panel(c,p,q-e*o,(a+z2)/2,l,z2-a,f);
@@ -423,7 +424,7 @@ function building(x,z,w,d,h,open){
    stretch(0,D,11.4,y+3.2,roofY,1);for(const p of[-3.6,3.6])frame(p,D,e,1);
    if(fl){add(0,D+.12*e,12.3,.12,y-.2,y+.02,dark,0);add(D+.12*e,0,.12,12.3,y-.2,y+.02,dark,0)}
    // cloth awning marks the way in
-   else{const t=turn?Math.PI/2*e:e>0?0:Math.PI,q=new T.Matrix4().makeRotationY(t).premultiply(new T.Matrix4().makeTranslation(x,0,z)),aw=part(BOX,['#c65a4a','#3f8f8a','#d9a45b','#5b78a3'][(Math.abs(x+z*3)/22|0)%4],[0,3.42,6.6],[.38,0,0],[3.7,.09,1.5]);aw.m.premultiply(q);deco.push(aw)}}
+   else{const t=turn?Math.PI/2*e:e>0?0:Math.PI,q=new T.Matrix4().makeRotationY(t).premultiply(new T.Matrix4().makeTranslation(x,0,z)),aw=part(BOX,['#c65a4a','#3f8f8a','#d9a45b','#5b78a3'][(Math.abs(X0+Z0*3)/22|0)%4],[0,3.42,6.6],[.38,0,0],[3.7,.09,1.5]);aw.m.premultiply(q);deco.push(aw)}}
   // one sheet of floor: the boards are drawn by the paint of the city
   const W=['#8a6a4c','#7b6a5c','#9a7a56'][(v+fl)%3];if(fl)panel(W,-.8,0,y+.012,9.8,11.4,4),panel(W,4.9,3.75,y+.012,1.6,3.9,4),panel(W,4.9,-4.05,y+.012,1.6,3.3,4);else panel(W,0,0,.016,11.4,11.4,4)
  }
@@ -456,13 +457,15 @@ function building(x,z,w,d,h,open){
  // litter and stains: only for the eye
  for(let i=0;i<7;i++){const y=i<3?.045:i<5?UPPER+.045:THIRD+.045,p=at(rnd(-3.4,3.4),rnd(-4.8,4.8),y+i*.001);deco.push(part(QUAD,['#5a4f49','#83756a','#e9e2d2'][i%3],[p.x,p.y,p.z],[-Math.PI/2,0,rnd(0,6)],i%3===2?[.24,.32,1]:[rnd(.4,1.1),rnd(.4,1.1),1]))}
  for(const y of[CEIL,UPPER+CEIL,TOP])lamps.push(b('#fff',[x,y-.06,z],turn?[2.6,.08,.24]:[.24,.08,2.6]));
- boxes.push(house);houses.push(house);
+ boxes.push(house);houses.push(house);HOMES.set(hk(x,z),house);
 }
 // 0, 1 or 2: the floor somebody stands on; a step or two up the stairs still counts as the floor below
 const floorOf=y=>clamp(Math.floor((y+.1)/UPPER),0,2);
-const roofed=(x,z)=>houses.some(q=>x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1),houseAt=p=>p.y>50?undefined:houses.find(q=>p.x>q.x0&&p.x<q.x1&&p.z>q.z0&&p.z<q.z1);
-for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){const m=Math.max(Math.abs(i),Math.abs(j));if(Math.abs(i)+Math.abs(j)<2||(j===-2&&Math.abs(i)<2)||(i===3&&Math.abs(j)<2)||park(i,j))continue;
- const h=m>BLOCKS?rnd(26,54):rnd(17,31),w=m>BLOCKS?17:12;building(i*22,j*22,w,w,h,m<=BLOCKS)}
+const houseIn=(x,z)=>{const q=HOMES.get(hk(x,z));return q&&x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1?q:undefined},roofed=(x,z)=>!!houseIn(x,z),houseAt=p=>p.y>50?undefined:houseIn(p.x,p.z);
+for(let i=-CORE;i<=CORE;i++)for(let j=-CORE;j<=CORE;j++){if(Math.abs(i)+Math.abs(j)<2||(j===-2&&Math.abs(i)<2)||(i===3&&Math.abs(j)<2)||park(i,j))continue;building(i*22,j*22,12,12,rnd(17,31),true)}
+// the outer districts: every block is a copy of one 13 blocks away, much farther than the fog lets anybody see. The square, the plant and the base stay unique
+const copies=[];{const own=(i,j)=>Math.abs(i)<2&&j>-3&&j<2||(i===2||i===3)&&Math.abs(j)<2,plain=[],wrap=i=>((i+CORE)%13+13)%13-CORE;for(let i=-CORE;i<=CORE;i++)for(let j=-CORE;j<=CORE;j++)if(!own(i,j)&&!park(i,j))plain.push([i,j]);
+ for(let i=-BLOCKS;i<=BLOCKS;i++)for(let j=-BLOCKS;j<=BLOCKS;j++)if(Math.max(Math.abs(i),Math.abs(j))>CORE){const a=wrap(i),b=wrap(j);copies.push([i,j,...own(a,b)?plain[Math.abs(i*7+j*31)%plain.length]:[a,b]])}}
 function car(x,z,a,c){const k=Math.abs(Math.sin(a))>.5;const S=Math.sin(a),C=Math.cos(a);let gone=0;for(const[lx,lz]of[[.86,1.4],[-.86,1.4],[.86,-1.4],[-.86,-1.4]]){if(Math.random()<.3){gone++;continue}deco.push(mo('wheel2',[x+C*lx+S*lz,.42,z-S*lx+C*lz],[0,a+(lx<0?Math.PI:0),0]))}const y=gone?-.09:0;deco.push(mo('carbody2',[x,y,z],[0,a,0],1,c));deco.push(mo('hood',[x+S*1.55,y+.95,z+C*1.55],[0,a,0],1,c));for(const e of[1,-1])if(Math.random()<.7)deco.push(mo('bumper',[x+S*2.13*e,y+.52,z+C*2.13*e],[0,a+(e<0?Math.PI:0),0],1,c));solid(x,z,k?4.4:2.1,k?2.1:4.4,1.7)}
 [[-10,-7,1.6,'#5b98a3'],[55,-44,0,'#c65a4a'],[-55,14,0,'#b9b2a4'],[-55,-50,.1,'#5b98a3'],[-22,55,1.57,'#d9a45b'],[26,55,1.6,'#8a6f8f'],[-66,33,1.57,'#c65a4a'],[62,55,1.57,'#5b98a3'],[-14,-55,1.57,'#d9a45b'],[40,-55,1.5,'#b9b2a4'],[11,-20,0,'#d9a45b'],[-11,24,0,'#b9b2a4'],[30,11,1.57,'#5b98a3'],[-33,-11,1.57,'#c65a4a'],[33,-33,0,'#b9b2a4'],[-33,33,0,'#d9a45b'],[5,-27,1.57,'#8a6f8f'],[-4,31,1.57,'#c65a4a'],[12,40,0,'#5b98a3']].forEach(q=>car(...q));
 // more wrecks along the outer streets, always on the same spots
@@ -485,7 +488,7 @@ for(let i=0;i<26;i++){const x=sr(-119,-79),z=sr(57,97);if(i<18)deco.push(mo('tre
 for(const[x,z]of[[13,13],[-13,13],[13,-13],[-13,-13],[33,3],[-33,-3],[4,35],[-17,-31],[57,33],[-57,-33],[-57,37],[52,-37],[35,57],[-31,57]]){const t=rnd(-.07,.07);deco.push(mo('lamp',[x,0,z],[t,0,t]))}
 const inside=(x,z)=>boxes.some(q=>x>q.x0-.5&&x<q.x1+.5&&z>q.z0-.5&&z<q.z1+.5),spot=(n,f)=>{for(let i=0;i<n;i++){const x=rnd(-142,142),z=rnd(-142,142);if(!inside(x,z))f(x,z,i)}};
 const few=small?.45:1;spot(230*few,(x,z)=>deco.push(mo('rubble',[x,-.02,z],[0,rnd(0,6),0],rnd(.35,.7))));spot(900*few,(x,z)=>deco.push(mo('grass',[x,0,z],[0,rnd(0,6),0],rnd(.6,1.2))));
-const pools=[],poolU={T:{value:0}},poolN=small?110:260;let poolI;{spot(poolN,(x,z)=>pools.push({x,z,a:rnd(.8,3),b:rnd(.6,1.9),r:rnd(0,3)}));
+const pools=[],poolU={T:{value:0}},poolN=small?110:260;let poolI;{spot(poolN,(x,z)=>pools.push({x,z,a:rnd(.8,3),b:rnd(.6,1.9),r:rnd(0,3)}));const by={};for(const q of pools)(by[hk(q.x,q.z)]=by[hk(q.x,q.z)]||[]).push(q);for(const[i,j,a,b]of copies)for(const q of by[a*1000+b]||[])pools.push({...q,x:q.x+(i-a)*22,z:q.z+(j-b)*22});
  poolI=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,uniforms:poolU,vertexShader:`varying vec2 vP;varying vec3 vW;varying float vS;void main(){vP=uv*2.-1.;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vW=w.xyz;vS=instanceMatrix[3].x*.37+instanceMatrix[3].z*.71;gl_Position=projectionMatrix*viewMatrix*w;}`,
  fragmentShader:`varying vec2 vP;varying vec3 vW;varying float vS;uniform float T;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
  void main(){float l=length(vP);vec2 c=vP/max(l,.001);float r=l*(1.+.62*(n(c*1.7+vS)-.3))+.12*(n(vW.xz*2.3)-.5);float e=smoothstep(1.,.84,r);if(e<.01)discard;float dist=length(cameraPosition-vW);vec3 N=vec3(0.,1.,0.);
@@ -496,9 +499,17 @@ const pools=[],poolU={T:{value:0}},poolN=small?110:260;let poolI;{spot(poolN,(x,
  gl_FragColor=vec4(mix(q,vec3(.655,.612,.565),smoothstep(30.,165.,dist)),e*mix(.6,.94,smoothstep(1.,.86,r)));}`}),pools.length);
  const o=new T.Object3D();pools.forEach((q,i)=>{o.position.set(q.x,.024,q.z);o.rotation.y=q.r;o.scale.set(q.a,1,q.b);o.updateMatrix();poolI.setMatrixAt(i,o.matrix)});poolI.frustumCulled=false;scene.add(poolI)}
 // trees, hydrants and dumpsters stand against the pavement corners, out of the way
-for(let i=-BLOCKS;i<=BLOCKS;i++)for(let j=-BLOCKS;j<=BLOCKS;j++){if(!i&&!j)continue;const x=i*22,z=j*22;if(!inside(x,z))continue;const k=(i*3+j+12)%4;if(k===0)deco.push(mo('tree',[x+7.6,0,z+7.6],[0,rnd(0,6),0],rnd(1,1.3)));if(k===1)deco.push(mo('hydrant',[x-6.9,0,z+6.9]));if(k===2){deco.push(mo('dumpster',[x-4.4,0,z+6.8]));solid(x-4.4,z+6.8,2,1.2,1.4)}if(k===3)deco.push(mo('tree',[x-7.6,0,z-7.6],[0,rnd(0,6),0],rnd(.8,1.1)))}
-for(let i=-13;i<=12;i++)for(const s of[-1,1])for(const k of[0,1])for(const f of[-3,0,3]){const q=i*11+5.5+f,x=k?q:s*(HALF+1.3),z=k?s*(HALF+1.3):q;deco.push(mo('jersey',[x,0,z],[0,(k?0:Math.PI/2)+rnd(-.05,.05),0],1,i%2?'#d9582f':'#c9bfae'))}
-{const zones={};for(const q of deco){const e=q.m.elements,k=Math.floor((e[12]+200)/44)+','+Math.floor((e[14]+200)/44);(zones[k]=zones[k]||[]).push(q)}for(const k in zones){const m=mesh(bake(zones[k]),cityMat),[i,j]=k.split(',');m.at=V(i*44-178,0,j*44-178);scene.add(m);far3.push(m)}deco.length=0} // in zones, so what is off screen is skipped
+for(let i=-CORE;i<=CORE;i++)for(let j=-CORE;j<=CORE;j++){if(!i&&!j)continue;const x=i*22,z=j*22;if(!inside(x,z))continue;const k=(i*3+j+12)%4;if(k===0)deco.push(mo('tree',[x+7.6,0,z+7.6],[0,rnd(0,6),0],rnd(1,1.3)));if(k===1)deco.push(mo('hydrant',[x-6.9,0,z+6.9]));if(k===2){deco.push(mo('dumpster',[x-4.4,0,z+6.8]));solid(x-4.4,z+6.8,2,1.2,1.4)}if(k===3)deco.push(mo('tree',[x-7.6,0,z-7.6],[0,rnd(0,6),0],rnd(.8,1.1)))}
+// tall blocks behind the barrier close the city off: six of each side are built, the others are copies too
+const rim=[];{const first={};for(let i=-EDGE;i<=EDGE;i++)for(let j=-EDGE;j<=EDGE;j++){const m=Math.max(Math.abs(i),Math.abs(j));if(m<=BLOCKS)continue;
+ const x=i*22,z=j*22,wall=m===BLOCKS+1&&Math.abs(i)!==Math.abs(j)?Math.abs(i)>BLOCKS?i:100+j:0,id=wall+':'+Math.abs(i*5+j*3)%6;if(first[id]){rim.push([i,j,...first[id]]);continue}first[id]=[i,j];building(x,z,17,17,rnd(26,54),false);
+ if(wall)for(const e of[-5.5,5.5])for(const f of[-3,0,3]){const k=wall>50,s=Math.sign(k?j:i)*(HALF+1.3),q=(k?x:z)+e+f;deco.push(mo('jersey',k?[q,0,s]:[s,0,q],[0,(k?0:Math.PI/2)+rnd(-.05,.05),0],1,e>0?'#d9582f':'#c9bfae'))}}}
+// scenery block by block, so what is off screen or lost in the fog is skipped
+{const zones={},made={},still=(m,x,z)=>{m.at=V(x,0,z);m.updateMatrix();m.matrixAutoUpdate=false;scene.add(m);far3.push(m);return m};
+ for(const q of deco){const e=q.m.elements,k=hk(e[12],e[14]);(zones[k]=zones[k]||[]).push(q)}for(const k in zones){const i=Math.round(k/1000);made[k]=still(mesh(bake(zones[k]),cityMat),i*22,(k-i*1000)*22)}deco.length=0;
+ const solids={};for(const q of boxes)if(!q.kids){const k=hk((q.x0+q.x1)/2,(q.z0+q.z1)/2);(solids[k]=solids[k]||[]).push(q)}
+ deco.push=()=>0;for(const[i,j,a,b]of[...copies,...rim]){const k=a*1000+b,x=(i-a)*22,z=(j-b)*22,like=MADE[k],out=Math.max(Math.abs(i),Math.abs(j))>BLOCKS;if(like)building(i*22,j*22,out?17:12,out?17:12,0,!out,like);
+  if(made[k]){const m=mesh(made[k].geometry,cityMat);m.position.set(x,0,z);still(m,i*22,j*22)}for(const q of solids[k]||[])boxes.push({...q,x0:q.x0+x,x1:q.x1+x,z0:q.z0+z,z1:q.z1+z})}delete deco.push}
 scene.add(new T.Mesh(bake(lamps),new T.MeshBasicMaterial({color:'#ffe9bd'})));
 // furniture: one instanced mesh per piece, filled with what stands near the camera; scenery hidden by the fog is not drawn
 const rooms=[],homeM=newMat(22,.15,'gear');for(const n in fit){const near=small?26:46,q=new T.InstancedMesh(model(n),small?new T.MeshLambertMaterial({vertexColors:true}):homeM,Math.min(fit[n].length,small?60:170));q.receiveShadow=true;q.frustumCulled=false;q.instanceColor=new T.InstancedBufferAttribute(new Float32Array(q.instanceMatrix.count*3),3);q.count=0;scene.add(q);rooms.push({q,near,list:fit[n]})}
@@ -506,15 +517,15 @@ let cover=[],lastHide=false;
 let roomT=0;const roomO=new T.Object3D(),roomC=new T.Color();
 function furnish(dt){if((roomT-=dt)>0)return;roomT=.4;const c=cam.position;
  for(const{q,near,list,late}of rooms){let n=0;if(!late||lastHide)for(const k of list)if(n<q.instanceMatrix.count&&Math.abs(k.x-c.x)<near&&Math.abs(k.z-c.z)<near){roomO.position.copy(k.p);roomO.rotation.set(0,k.a,0);roomO.updateMatrix();q.setMatrixAt(n,roomO.matrix);q.setColorAt(n++,roomC.set(k.tone))}q.count=n;q.instanceMatrix.needsUpdate=q.instanceColor.needsUpdate=true}
- const D=small?130:190;for(const m of far3){const p=m.at||m.position;m.visible=Math.abs(p.x-c.x)<D&&Math.abs(p.z-c.z)<D}}
-// every window pane on the ground floors is one instance, so breaking one is just hiding it
+ const D=small?130:190;for(const m of far3){const p=m.at||m.position;m.visible=Math.abs(p.x-c.x)<D&&Math.abs(p.z-c.z)<D}
+ let n=0;const G=small?50:75,A=glassI.instanceMatrix;for(const h of houses)if(Math.abs(h.x0+6-c.x)<G&&Math.abs(h.z0+6-c.z)<G)for(const k of h.panes)if(!k.gone&&n<A.count)glassI.setMatrixAt(n++,glassM.makeScale(k.x1-k.x0,k.y1-k.y0,k.z1-k.z0).setPosition((k.x0+k.x1)/2,(k.y0+k.y1)/2,(k.z0+k.z1)/2));glassI.count=n;A.needsUpdate=true}
+// window panes are instances too: a broken one is left out
 const paneM=new T.MeshPhongMaterial({color:'#9fc4cc',transparent:true,opacity:.2,shininess:120,specular:'#ffffff',depthWrite:false});
 // old glass: slightly wavy, grimy at the edges of the rain, and a mirror when seen from the side
 paneM.onBeforeCompile=q=>{Object.assign(q.uniforms,envU);q.vertexShader='varying vec3 vWp;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n\n#ifdef USE_INSTANCING\nvWp=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n#else\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;\n#endif');q.fragmentShader='varying vec3 vWp;'+ENV+NOISE+'\n'+q.fragmentShader.replace('#include <dithering_fragment>',`{vec3 v=normalize(cameraPosition-vWp),n=normalize(cross(dFdx(vWp),dFdy(vWp)));n+=(vec3(sn(vWp*1.7),sn(vWp*1.9+7.),sn(vWp*1.6+3.))-.5)*.05;n=normalize(n);vec3 R=reflect(-v,n);float F=.16+.84*pow(1.-abs(dot(v,n)),3.);vec3 e=mix(vec3(.5,.55,.57),textureCube(E,R).rgb*1.12,eOn);
  float dirt=smoothstep(.45,.8,sf(vWp*vec3(1.6,.8,1.6)))*.5+smoothstep(.62,.9,sn(vec3((vWp.x+vWp.z)*16.,vWp.y*.9,3.)))*.28;gl_FragColor=vec4(mix(mix(vec3(.2,.27,.28),e,F/(F+.16)),vec3(.42,.39,.33),dirt*.6),clamp(.12+F*.8+dirt*.3,0.,.93));}
 #include <dithering_fragment>`)};
-const glassI=new T.InstancedMesh(BOX,paneM,panes.length);glassI.frustumCulled=false;scene.add(glassI);
-{const m=new T.Matrix4();panes.forEach((k,i)=>glassI.setMatrixAt(i,m.makeScale(k.x1-k.x0,k.y1-k.y0,k.z1-k.z0).setPosition((k.x0+k.x1)/2,(k.y0+k.y1)/2,(k.z0+k.z1)/2)))}const glass0=glassI.instanceMatrix.array.slice();
+const glassM=new T.Matrix4(),glassI=new T.InstancedMesh(BOX,paneM,small?800:1700);glassI.frustumCulled=false;glassI.count=0;scene.add(glassI); // filled by furnish() with what is near
 // marks left on walls: bullet holes, scorches and shattered upper windows, oldest reused first
 const decal=(n,draw)=>{const q=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex(128,128,draw),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}),n);q.frustumCulled=false;q.count=0;q.n=0;q.max=n;scene.add(q);return q};
 const holeI=decal(160,c=>{const g=c.createRadialGradient(64,64,4,64,64,58);g.addColorStop(0,'#0b0908');g.addColorStop(.28,'#1c1613ee');g.addColorStop(.42,'#8f7f7088');g.addColorStop(1,'#8f7f7000');c.fillStyle=g;c.fillRect(0,0,128,128);c.strokeStyle='#1c1613aa';c.lineWidth=2;for(let i=0;i<7;i++){const a=i*.9+rnd(0,.5),l=rnd(26,52);c.beginPath();c.moveTo(64,64);c.lineTo(64+Math.cos(a)*l,64+Math.sin(a)*l);c.stroke()}});
@@ -872,6 +883,9 @@ function ring1(f,t,v){const s=ac.createOscillator(),n=ac.currentTime;s.type='sin
 function clink(p){if(!ac)return;const v=nearby(p)*rnd(.03,.1),f=rnd(2700,6200);ring1(f,rnd(.07,.22),v);ring1(f*1.47,rnd(.04,.12),v*.6)}
 
 // ---------- collisions and navigation
+// everything that stands still is filed by block, so a step or a bullet only looks at what is around it; cars, barriers and the rooms in the sky come after FIXED
+const NB=2*EDGE+3,NO=(NB>>1)+.5,filed=Array.from({length:NB*NB},()=>[]),gi=v=>clamp(Math.floor(v/22+NO),0,NB-1),file=q=>{for(let i=gi(q.x0);i<=gi(q.x1);i++)for(let j=gi(q.z0);j<=gi(q.z1);j++)filed[i*NB+j].push(q)};
+boxes.forEach(file);const FIXED=boxes.length,around1=(x,z,m,f)=>{for(let i=gi(x-m);i<=gi(x+m);i++)for(let j=gi(z-m);j<=gi(z+m);j++)if(filed[i*NB+j].some(f))return true;return false};
 // whole = treat hollow buildings as solid blocks (flying sharks and giants)
 function pushOut(p,r,y=0,whole=false){let floor=0;
  const hit=q=>{if(q.sky&&whole||q.ceil&&y<q.y0)return;if(p.x<q.x0-r||p.x>q.x1+r||p.z<q.z0-r||p.z>q.z1+r||q.off)return;
@@ -880,7 +894,7 @@ function pushOut(p,r,y=0,whole=false){let floor=0;
   const cx=clamp(p.x,q.x0,q.x1),cz=clamp(p.z,q.z0,q.z1),dx=p.x-cx,dz=p.z-cz,d=Math.hypot(dx,dz);if(d>=r)return;
   if(y>=q.y1-(q.lip||.35)){floor=Math.max(floor,q.y1);return}
   if(d>0){p.x=cx+dx/d*r;p.z=cz+dz/d*r}else{const s=[p.x-q.x0,q.x1-p.x,p.z-q.z0,q.z1-p.z],m=s.indexOf(Math.min(...s));if(m===0)p.x=q.x0-r;if(m===1)p.x=q.x1+r;if(m===2)p.z=q.z0-r;if(m===3)p.z=q.z1+r}};
- for(const q of boxes)hit(q);
+ {const i1=gi(p.x+r),j0=gi(p.z-r),j1=gi(p.z+r);for(let i=gi(p.x-r);i<=i1;i++)for(let j=j0;j<=j1;j++)for(const q of filed[i*NB+j])hit(q);for(let i=FIXED;i<boxes.length;i++)hit(boxes[i])}
  const L=HALF-r;p.x=clamp(p.x,-L,L);p.z=clamp(p.z,-L,L);return floor}
 // moves in short steps, so a fast body never jumps over a thin wall
 function slide(p,dx,dz,r,y=0,whole=false){const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.3));let f=0;for(let i=0;i<n;i++){p.x+=dx/n;p.z+=dz/n;f=pushOut(p,r,y,whole)}return f}
@@ -894,13 +908,15 @@ const face={q:null,ax:'y',sg:1},cut=[];
 // glass never stops a ray; with break set, the panes it crosses shatter
 function rayBox(a,d,max,smash,whole){let best=max;face.q=null;cut.length=0;
  const test=q=>{if(q.bar||q.off)return;const t=slab(q,a,d,best);if(t<0||t>=best&&!q.kids)return;if(q.kids&&!whole){for(const k of q.kids)if(!k.glass)test(k);else if(smash){const g=slab(k,a,d,best);if(g>=0)cut.push([g,k])}return}best=t;face.q=q;face.ax=ax;face.sg=sg};
- for(const q of boxes)test(q);if(smash)for(const[g,k]of cut)if(g<=best)shatter(k.glass,true,d,a.clone().addScaledVector(d,g));
+ for(let i=FIXED;i<boxes.length;i++)test(boxes[i]);
+ {let i=gi(a.x),j=gi(a.z);const u=d.x>0?1:-1,v=d.z>0?1:-1,at=(n,s)=>(n-NO+(s>0?1:0))*22;for(;;){for(const q of filed[i*NB+j])test(q);const x=Math.abs(d.x)<1e-9?1e9:(at(i,u)-a.x)/d.x,z=Math.abs(d.z)<1e-9?1e9:(at(j,v)-a.z)/d.z;if(Math.min(x,z)>best)break;if(x<z)i+=u;else j+=v;if(i<0||j<0||i>=NB||j>=NB)break}}
+ if(smash)for(const[g,k]of cut)if(g<=best)shatter(k.glass,true,d,a.clone().addScaledVector(d,g));
  return best}
-function shatter(id,tellAll,d,hit,still){const k=panes[id-1];if(!k||k.gone)return;k.gone=1;k.home.kids.splice(k.home.kids.indexOf(k),1);const a=glassI.instanceMatrix.array;a.fill(0,(id-1)*16,(id-1)*16+16);glassI.instanceMatrix.needsUpdate=true;
+function shatter(id,tellAll,d,hit,still){const k=panes[id-1];if(!k||k.gone)return;k.gone=1;k.home.kids.splice(k.home.kids.indexOf(k),1);roomT=0;
  const X=k.x1-k.x0,Z=k.z1-k.z0,wide=X>Z,n=wide?V(0,0,1):V(1,0,0),x=(k.x0+k.x1)/2,z=(k.z0+k.z1)/2,my=(k.y0+k.y1)/2,dir=d?V(d.x,0,d.z).normalize():n.clone().multiplyScalar(Math.random()<.5?-.4:.4);
  burst({o:V(wide?k.x0:x,k.y0,wide?z:k.z0),u:wide?V(1,0,0):V(0,0,1),n,w:wide?X:Z,h:k.y1-k.y0,slot:id-1,sill:k.y0+.075,hit,dir,still});
  if(!still){puff(hit||V(x,my,z),['#eefafc','#c9e9ef'],6,2.4,.06,.5);crack(V(x,my,z))}if(tellAll)say2(['G',id])}
-function reglaze(){sweep();panes.forEach(k=>{if(k.gone){k.gone=0;k.home.kids.push(k)}});glassI.instanceMatrix.array.set(glass0);glassI.instanceMatrix.needsUpdate=true}
+function reglaze(){sweep();panes.forEach(k=>{if(k.gone){k.gone=0;k.home.kids.push(k)}});roomT=0}
 // upper windows are painted on the facade: find the one that was hit and shatter it
 const broken=new Set();
 function scar(p,size=.3){const q=face.q,A=face.ax,S=face.sg;if(!q)return;
@@ -914,13 +930,15 @@ const grid=()=>({walls:new Uint8Array(GN*GN),dist:new Int16Array(GN*GN)}),doors=
 // parked cars move, so they are drawn on the giants' map every time it is refreshed
 function parked(){around.walls.set(streets);for(const{box:k}of lastHide?[...cars,...cover]:cars)if(!k.off){const i0=Math.max(0,(k.x0-1.5+HALF)/CELL|0),i1=Math.min(GN-1,(k.x1+1.5+HALF)/CELL|0),j0=Math.max(0,(k.z0-1.5+HALF)/CELL|0),j1=Math.min(GN-1,(k.z1+1.5+HALF)/CELL|0);for(let j=j0;j<=j1;j++)around.walls.fill(1,j*GN+i0,j*GN+i1+1)}}
 const blocks=(q,x,z)=>{const m=q.kids?.5:1;if(x<q.x0-m||x>q.x1+m||z<q.z0-m||z>q.z1+m)return false;return q.kids?q.kids.some(k=>!(k.y0>.9)&&x>k.x0-.5&&x<k.x1+.5&&z>k.z0-.5&&z<k.z1+.5):true};
-for(let j=0;j<GN;j++)for(let i=0;i<GN;i++){const x=(i+.5)*CELL-HALF,z=(j+.5)*CELL-HALF;if(boxes.some(q=>blocks(q,x,z)))doors.walls[j*GN+i]=1;if(boxes.some(q=>q.kids?x>q.x0-1.6&&x<q.x1+1.6&&z>q.z0-1.6&&z<q.z1+1.6:blocks(q,x,z)))around.walls[j*GN+i]=1}
+for(let j=0;j<GN;j++)for(let i=0;i<GN;i++){const x=(i+.5)*CELL-HALF,z=(j+.5)*CELL-HALF;if(around1(x,z,2,q=>blocks(q,x,z)))doors.walls[j*GN+i]=1;if(around1(x,z,2,q=>q.kids?x>q.x0-1.6&&x<q.x1+1.6&&z>q.z0-1.6&&z<q.z1+1.6:blocks(q,x,z)))around.walls[j*GN+i]=1}
 const streets=around.walls.slice();
 const cell=p=>clamp((p.z+HALF)/CELL|0,0,GN-1)*GN+clamp((p.x+HALF)/CELL|0,0,GN-1);
 // someone hugging a wall counts as standing in the free cell on their own side of it
 const mid=(i,j)=>V((i+.5)*CELL-HALF,.5,(j+.5)*CELL-HALF),free=(p,i,j)=>{const a=V(p.x,.5,p.z),d=mid(i,j).sub(a),l=d.length();return l<.01||rayBox(a,d.divideScalar(l),l)>=l-.01};
 function stand(p,{walls}){const c=cell(p);if(!walls[c])return c;const i=c%GN,j=c/GN|0;let b=c,bd=99;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const x=i+u,y=j+v;if(x<0||y<0||x>=GN||y>=GN||walls[y*GN+x])continue;const m=mid(x,y),d=Math.hypot(m.x-p.x,m.z-p.z);if(d<bd&&free(p,x,y)){bd=d;b=y*GN+x}}return b}
-function field(ps,map){const{walls,dist}=map;dist.fill(9999);const q=ps.map(p=>stand(p,map));q.forEach(k=>dist[k]=0);for(let h=0;h<q.length;h++){const k=q[h],i=k%GN;for(const[n,ok]of[[k-1,i>0],[k+1,i<GN-1],[k-GN,k>=GN],[k+GN,k<GN*(GN-1)]])if(ok&&(!walls[n]||walls[k])&&dist[n]>dist[k]+1){dist[n]=dist[k]+1;q.push(n)}}}
+const wave0=new Int32Array(GN*GN+99);
+function field(ps,map){const{walls,dist}=map;dist.fill(9999);let n=0;for(const p of ps){const k=stand(p,map);if(dist[k]){dist[k]=0;wave0[n++]=k}}
+ for(let h=0;h<n;h++){const k=wave0[h],i=k%GN,w=walls[k],l=dist[k]+1;for(let s=0;s<4;s++){if(s===0?i===0:s===1?i===GN-1:s===2?k<GN:k>=GN*(GN-1))continue;const c=s===0?k-1:s===1?k+1:s===2?k-GN:k+GN;if((!walls[c]||w)&&dist[c]>l){dist[c]=l;if(n<wave0.length)wave0[n++]=c}}}}
 function route(p,{walls,dist}=doors){const c=cell(p),i=c%GN,j=c/GN|0;let bd=9999,bi=i,bj=j;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const x=i+u,y=j+v;if(x<0||y<0||x>=GN||y>=GN||(u&&v&&(walls[j*GN+x]||walls[y*GN+i])))continue;const q=dist[y*GN+x]+(u&&v?.4:0);if(q<bd&&(!walls[c]||free(p,x,y))){bd=q;bi=x;bj=y}}const to=V((bi+.5)*CELL-HALF,0,(bj+.5)*CELL-HALF);to.far=bd>=9999;return to}
 
 // ---------- game state
@@ -944,6 +962,9 @@ function stock(){loot.forEach(q=>scene.remove(q.g));loot=[];
  for(const[i,x,z,k,u]of[[1,-22,22,1.9],[6,-24.4,20,2],[2,22,22,1.5],[5,19.6,20,2],[0,-2.4,42,2],[12,-24.4,42,2.4],[8,-22,-22,1.5],[9,22,-22,2],[10,66,-44,2.4,1],[13,-46.4,-2,1.7],[14,41.6,20,1.7],[15,110,110,1.7,1],[16,44,44,1.6]])if(!P.own[i]&&!(net.duel&&i===16))put3(i,x,z,heldG[i],k,i===2||i===8||i===14?-.35:0,u?THIRD:0);
  for(const[i,x,z,k]of[[3,-8.5,-65.5,2],[4,8.8,-57,2.4],[11,-3.4,-65.4,1.9],[7,.6,-11,1.9]])if(!P.own[i])put3(i,x,z,heldG[i],k,0,60);put3('ammo',8.5,-65.5,itemG.ammo,1,0,60);put3('kit',-8.8,-57,itemG.hp,1.4,0,60);put3('ammo',2.6,-9.6,itemG.ammo,1,0,60);for(const[x,z]of[[11,33],[-33,-17],[55,-22],[-55,44],[-11,-77],[99,22]])put3('turbo',x,z,turboG,1.25,.75);keyLoot();
  if(net.duel)for(const[i,x,z,k]of[[3,-42,2,2],[4,2,64,2.4],[7,42,-20,1.9]])if(!P.own[i])put3(i,x,z,heldG[i],k);
+ // every weapon again in three of the outer districts, on the ground floor, and speed boots in the streets
+ [[0,2],[1,1.9],[2,1.5],[5,2],[6,2],[8,1.5],[12,2.4],[13,1.7],[14,1.7],[15,1.7],[16,1.6]].forEach(([i,k],n)=>{if(P.own[i]||net.duel&&i===16)return;for(let q=0;q<3;q++){const a=n*.571+q*TAU/3,R=8.6+(n*2+q)%4,x=Math.round(Math.cos(a)*R)*22,z=Math.round(Math.sin(a)*R)*22;if(roofed(x,z))put3(i,x,z,heldG[i],k,i===2||i===8||i===14?-.35:0)}});
+ for(const[x,z]of[[187,11],[-187,-11],[11,187],[-11,-187],[187,187],[-187,187],[187,-187],[-187,-187]])put3('turbo',x,z,turboG,1.25,.75);
  // the farther out, the more there is, and half of it is upstairs
  for(let i=-BLOCKS;i<=BLOCKS;i++)for(let j=-BLOCKS;j<=BLOCKS;j++){const x=i*22,z=j*22,h=houses.length&&roofed(x,z),n=Math.abs(i*31+j*17+i*j*5)%7;if(!h||Math.max(Math.abs(i),Math.abs(j))<3)continue;if(n<3)put3(['ammo','kit','gas'][n],x+1.4,z+1.2,[itemG.ammo,itemG.hp,gasG][n],[1,1.4,1.1][n],0,[0,UPPER,THIRD][(i+j+24)%3])}
  for(const[x,z]of[[-44,0],[0,44],[44,22],[-44,44],[-66,-22],[22,-66]])put3('ammo',x,z,itemG.ammo,1);for(const[x,z]of[[44,0],[-44,22],[-22,44],[0,66],[-66,22],[66,-44]])put3('kit',x,z,itemG.hp,1.4);for(const[x,z]of[[-22,0],[22,44],[-44,-44],[56,9],[11,-28]])put3('gas',x,z,gasG,1.1);put3('ammo',60,11,itemG.ammo,1);
@@ -1017,7 +1038,7 @@ function crocTick(dt){if(crocs.length&&(huntT-=dt)<=0){huntT=.3;const a=sharks.f
 function punch(){if(!can()||P.punch>0||P.swing>0)return;P.punch=PUNCH;P.fist=-(P.fist||-1);hiss(.1,1100,.14);const c=V(Math.sin(yaw),0,Math.cos(yaw)),from=P.p.clone().setY(P.p.y+1.5);for(const k of rayPanes(from,fwd(),1.9))shatter(k,true,fwd(),from.clone().addScaledVector(fwd(),1.2));
  let who=null,bd=2.3;for(const q of marks()){const v=q.p.clone().sub(P.p).setY(0),l=v.length()-q.s*(q.low?.45:1.4);if(l<bd&&q.p.y-(q.low?0:2.1*q.s)<P.p.y+2&&v.normalize().dot(c)>.45){bd=l;who=q}}
  if(who){hurt(who,45*M.dmg,V(c.x,.3,c.z),12,false,PUNCHED);zap(who,45);puff(P.p.clone().addScaledVector(c,1.15).setY(Math.min(P.p.y+1.45,who.p.y+1.4)),['#fff4e2','#ffe27a'],10,4.5,.1);tone(160,60,.12,.34,'sine');hiss(.07,1900,.3);if(!calm)shake=Math.max(shake,.14)}else{const d=fwd(),t=rayBox(from,d,1.9),q=face.q,p=from.clone().addScaledVector(d,t);if(t<1.9){const k=carOf(q);if(k)shotCar(k,p,20);else batter(wallAt(q,p),.13,p)}}}
-const rayPanes=(a,d,max)=>panes.filter(k=>!k.gone&&slab(k,a,d,max)>=0).map(k=>k.glass);
+const rayPanes=(a,d,max)=>houses.filter(h=>slab(h,a,d,max)>=0).flatMap(h=>h.panes).filter(k=>!k.gone&&slab(k,a,d,max)>=0).map(k=>k.glass);
 // walls give way: a few blows at the same spot crack it, then a doorway breaks open. Holes sit on the walking grid so zombies use them too
 const crackI=decal(60,c=>{c.strokeStyle='#17110ee6';c.lineCap='round';for(let i=0;i<9;i++){let a=i/9*TAU+rnd(-.2,.2),x=64,y=64;c.lineWidth=rnd(2.5,5);c.beginPath();c.moveTo(x,y);for(let k=0;k<5;k++){a+=rnd(-.6,.6);x+=Math.cos(a)*rnd(8,14);y+=Math.sin(a)*rnd(8,14);c.lineTo(x,y);c.lineWidth*=.9}c.stroke();if(i%2){c.lineWidth=1.6;c.beginPath();c.moveTo(x,y);c.lineTo(x+rnd(-14,14),y+rnd(-14,14));c.stroke()}}});
 let holes=[],worn={};
@@ -1044,7 +1065,7 @@ const VT=.35,CLIMB=[[0,0,0,0,0,0,0,0,0],[.2,1,0,.1,-.3,.32,-.12,.12,0],[.36,1.18
 function climbAt(t){t=clamp(t,0,1);let i=0;while(i<CLIMB.length-2&&t>CLIMB[i+1][0])i++;const a=CLIMB[i],b=CLIMB[i+1],p=CLIMB[Math.max(0,i-1)],n=CLIMB[Math.min(CLIMB.length-1,i+2)],h=b[0]-a[0],u=(t-a[0])/h,u2=u*u,u3=u2*u;
  return a.slice(1).map((v,j)=>{j++;const m0=i?(b[j]-p[j])/(b[0]-p[0])*h:0,m1=i<CLIMB.length-2?(n[j]-a[j])/(n[0]-a[0])*h:0;return(2*u3-3*u2+1)*v+(u3-2*u2+u)*m0+(3*u2-2*u3)*b[j]+(u3-u2)*m1})}
 // the window in front of the player that has room behind it
-function windowAhead(){if(P.air||P.p.y>50)return null;const d=V(Math.sin(yaw),0,Math.cos(yaw));let best=null,bd=1.75;for(const k of panes){if(Math.abs(P.p.y-(k.y0-1))>.6)continue;const z=k.x1-k.x0>k.z1-k.z0,cx=(k.x0+k.x1)/2,cz=(k.z0+k.z1)/2,o=z?cz-P.p.z:cx-P.p.x,l=z?P.p.x-cx:P.p.z-cz,s=Math.sign(o);if(Math.abs(o)<bd&&Math.abs(l)<1.3&&(z?d.z:d.x)*s>.5){bd=Math.abs(o);const e=clamp(l,-.62,.62)||.5,a=Math.abs(e)<.35?.6*(Math.sign(e)||1):e,at=n=>z?V(cx+a,k.y0-1,cz+s*n):V(cx+s*n,k.y0-1,cz+a);best={k,wall:at(-.62),sill:at(0),to:at(1.15),dir:z?(s>0?0:Math.PI):s*Math.PI/2}}}
+function windowAhead(){if(P.air||P.p.y>50)return null;const d=V(Math.sin(yaw),0,Math.cos(yaw));let best=null,bd=1.75;const hs=new Set();for(const u of[-3,3])for(const v of[-3,3]){const h=HOMES.get(hk(P.p.x+u,P.p.z+v));if(h)hs.add(h)}for(const h of hs)for(const k of h.panes){if(Math.abs(P.p.y-(k.y0-1))>.6)continue;const z=k.x1-k.x0>k.z1-k.z0,cx=(k.x0+k.x1)/2,cz=(k.z0+k.z1)/2,o=z?cz-P.p.z:cx-P.p.x,l=z?P.p.x-cx:P.p.z-cz,s=Math.sign(o);if(Math.abs(o)<bd&&Math.abs(l)<1.3&&(z?d.z:d.x)*s>.5){bd=Math.abs(o);const e=clamp(l,-.62,.62)||.5,a=Math.abs(e)<.35?.6*(Math.sign(e)||1):e,at=n=>z?V(cx+a,k.y0-1,cz+s*n):V(cx+s*n,k.y0-1,cz+a);best={k,wall:at(-.62),sill:at(0),to:at(1.15),dir:z?(s>0?0:Math.PI):s*Math.PI/2}}}
  if(!best)return null;const t=best.to.clone();pushOut(t,.42,t.y);return gap(t,best.to)>.35?null:best}
 function vault(){const w=windowAhead();if(!w)return false;P.vault={t:0,at:[P.p.clone(),w.wall,w.sill,w.to],b:w.to,k:w.k,dir:w.dir,n:0};P.v.set(0,0,0);P.rel=0;P.aim=false;hiss(.16,1500,.08);return true}
 function vaulting(dt){const q=P.vault,was=q.t;q.t+=dt/VT;const t=Math.min(1,q.t),old=P.p.clone(),[f,y]=climbAt(t),i=Math.min(2,Math.max(0,Math.floor(f))),e=clamp(f-i,0,1),past=m=>was<m&&t>=m;
@@ -1116,7 +1137,7 @@ function plantTick(dt){if(hosting()&&den.hp>0){const n=guardsOf(wave),at=sharks.
  if(!(den.hp>0)&&(den.smoke=(den.smoke||0)-dt)<=0){den.smoke=1.4;smokes.push({p:V(rnd(-4,4),5,-46),t:1.2,n:0,s:1.3})}}
 function crown(s){boss=s;s.dive=5;tone(70,40,1.6,.3,'sawtooth');if(s.kind==='capu')arrive(s);if(s.kind==='tung')[0,.35,.7].forEach(q=>setTimeout(()=>tone(150,60,.25,.4,'sine'),q*1000))}
 // where new enemies come from: street crossings at a fair distance from everybody
-const spots=[];for(let i=-7;i<7;i++)for(let j=-7;j<7;j++){const x=i*22+11,z=j*22+11;if(Math.max(Math.abs(x),Math.abs(z))<HALF&&!inside(x,z))spots.push([x,z])}
+const spots=[];for(let i=-BLOCKS-1;i<=BLOCKS;i++)for(let j=-BLOCKS-1;j<=BLOCKS;j++){const x=i*22+11,z=j*22+11;if(Math.max(Math.abs(x),Math.abs(z))<HALF&&!inside(x,z))spots.push([x,z])}
 const spotAt=(lo,hi)=>{const a=spots.filter(q=>{const d=far(...q);return d>lo&&d<hi}),b=a.length?a:spots.filter(q=>far(...q)>lo),q=(b.length?b:spots)[Math.random()*(b.length||spots.length)|0];return[q[0]+rnd(-2.5,2.5),q[1]+rnd(-2.5,2.5)]};
 const far=(x,z)=>Math.min(...targets().map(u=>Math.hypot(x-u.p.x,z-u.p.z)),999);
 // a crossing around the plant, out of the players' faces
@@ -1236,6 +1257,7 @@ const RIDES={
  moto:{n:'a moto',btn:'Moto',body:'moto',wheel:'motowheel',at:[[0,.42,.84],[0,.42,-.8]],wr:.42,top:40,acc:30,guard:.55,crush:.15,w:.45,l:1.3,h:1.15,r:.5,e:.78,hit:17,turn:1.6,tough:1e9,life:220,hz:80,seat:[0,.2,-.4]}};
 const CARS=[[9,3,.1,'#c65a4a',35],[-33,28.4,0,'#5b98a3',20],[33,-9,Math.PI,'#d9a45b',20],[-33,-33,.05,'#7a9a52',0],[55,33,Math.PI,'#2467c9',10],[-99,57,0,'#d9a45b',40],[99,-55,0,'#7a9a52',30],[-77,-88,Math.PI,'#c65a4a',40],[77,99,0,'#5b98a3',30],[11,121,0,'#8a6f8f',50],[-121,-11,0,'#b9b2a4',40],
  [-9,4,.3,'#e8384f',40,'moto'],[36,14,2.6,'#2f9e8f',30,'moto'],[-55,-24,0,'#f0c23c',40,'moto'],[58,-10,1.2,'#16191b',30,'armored'],[9.4,-35.5,1.57,'#16191b',25,'armored']];
+for(let n=0;n<20;n++){const a=n*TAU/20+.1,R=7.6+n%4*1.3,x=Math.round(Math.cos(a)*R)*22,z=Math.round(Math.sin(a)*R)*22,s=n%2;CARS.push([x+(s?0:11),z+(s?11:0),s?Math.PI/2:0,['#c65a4a','#5b98a3','#d9a45b','#7a9a52','#2467c9','#8a6f8f'][n%6],20+n*7%40,...n%6===3?['armored']:n%3===1?['moto']:[]]);if(n%6===3)CARS[CARS.length-1][3]='#16191b'}
 const carGlassM=new T.MeshPhongMaterial({color:'#bfe6ee',transparent:true,opacity:.26,shininess:140,specular:'#ffffff',depthWrite:false,side:T.DoubleSide});carGlassM.onBeforeCompile=paneM.onBeforeCompile;
 // off: one bit per missing wheel, 16 = windows broken, 32 and up = flat tyres
 // lamps: a glow on each lens and a pool of light on the road ahead. h, t, r: head, tail and reversing lamps of each vehicle [x, y, z, size]
@@ -1325,7 +1347,7 @@ let doorArm=false;function autoDoor(dt){if(net.duel)return;const n=placeOf(P.p);
 const turboG=(()=>{const g=bake([mo('boot',[-.3,0,0]),mo('boot',[.3,0,0])]),c=g.attributes.color,q=new T.Color('#25d3ff');for(let i=0;i<c.count;i++){const l=.35+(c.getX(i)+c.getY(i)+c.getZ(i))*.5;c.setXYZ(i,q.r*l,q.g*l,q.b*l)}return g})();
 const keyG=bake([part(new T.TorusGeometry(.2,.06,8,18),'#ffd23f',[0,.25,0]),b('#ffd23f',[0,-.15,0],[.09,.5,.07]),b('#ffd23f',[.11,-.32,0],[.16,.08,.07]),b('#ffd23f',[.09,-.18,0],[.12,.08,.07])]);
 const PLANTAT=V(0,0,-41),den={hp:100,last:100,said:0,k:V(-66,UPPER,66),key:1,open:0,saved:0,hint:0,dig:0,siren:0,sT:0,guard:0,hall:0,plant:0,doorT:0};
-function hideDen(){const h=houses.filter(h=>{const x=h.x0+6,z=h.z0+6;return Math.hypot(x,z)>50&&Math.hypot(x,z+42)>60}),k=h[Math.random()*h.length|0];den.k.set(k.x0+4.6,UPPER,k.z0+7.4)}
+function hideDen(){const h=houses.filter(h=>{const x=h.x0+6,z=h.z0+6;return Math.hypot(x,z)>50&&Math.hypot(x,z)<150&&Math.hypot(x,z+42)>60}),k=h[Math.random()*h.length|0];den.k.set(k.x0+4.6,UPPER,k.z0+7.4)}
 const denMsg=()=>['O',r2(D[1].door.x),r2(D[1].door.z),r2(den.k.x),r2(den.k.z),den.key|den.open<<1,den.saved];
 function keyLoot(){loot=loot.filter(q=>q.k!=='key'||(scene.remove(q.g),false));if(!den.key&&!den.open)put3('key',den.k.x,den.k.z,keyG,1.6,0,UPPER)}
 function gotKey(who){if(den.key)return;den.key=1;keyLoot();say(who?who+' achou a chave!':'Você achou a chave!','Agora entre na usina nuclear: o bunker fica no fundo, atrás do reator. Vá com munição')}
@@ -1611,7 +1633,7 @@ function roam(q){if(Math.hypot(q.w.x-q.p.x,q.w.z-q.p.z)<3||Math.random()<.003)q.
 // and do not count towards the wave, so nobody has to search every house to go on
 const foes=()=>{let n=0;for(const q of sharks)if(q.kind!=='npc')n++;return n},pop=q=>{hiss(.09,3000,.16*nearby(q.p));tone(190,60,.08,.12*nearby(q.p),'square')};let ambT=0;
 function ambush(){if(!hosting()||wave===WAVES)return;const T=[V(0,0,0),...targets().map(u=>u.p)],mine=sharks.filter(q=>q.kind==='npc'),used=new Set(mine.map(q=>q.home)),mid=h=>V(h.x0+6,0,h.z0+6);let n=(small?2:3)+(wave>5?1:0)-used.size;
- const free=houses.filter(h=>!used.has(h)&&Math.hypot(h.x0+6,h.z0+6)<85&&T.every(p=>gap(p,mid(h))>26));
+ const free=houses.filter(h=>!used.has(h)&&(Math.hypot(h.x0+6,h.z0+6)<85||T.some((p,i)=>i&&gap(p,mid(h))<75))&&T.every(p=>gap(p,mid(h))>26));
  while(n-->0&&free.length){const h=free.splice(Math.random()*free.length|0,1)[0],c=mid(h);for(const f of[0,1+(Math.random()*2|0)]){const q=shark('npc',c.x+(f?-1:1),c.z+(f?1:-1),f*UPPER+.03);q.home=h;q.gun=f?5:3;q.alert=0;q.post=c.clone();q.look=rnd(0,.2);const k=pushOut(q.p,.4,q.p.y);q.p.y=Math.max(q.p.y,k)}}}
 function bandit(q,dt,hidden,U){
  q.hit=Math.max(0,q.hit-dt);q.run-=dt;if(q.cold>0)q.cold-=dt;if(q.net>0){if(q.fell>0)q.p.y=q.fy;if((q.net-=dt)<=0)unnet(q);q.v.set(0,0,0);q.burst=0;return}
@@ -1665,7 +1687,7 @@ const SMELL=30,HIDE={wardrobe:['no armário','do armário',1.25],bathtub:['na ba
  for(const q of nooks)if(q.kids){q.box.off=true;q.kids.push(q.box)}else if(q.old){const h=houses.find(h=>Math.abs(h.x0+6-q.p.x)<6&&Math.abs(h.z0+6-q.p.z)<6);q.box=h?.kids.find(k=>!k.glass&&!k.lid&&Math.abs(k.y0-q.p.y)<.1&&q.p.x>k.x0&&q.p.x<k.x1&&q.p.z>k.z0&&q.p.z<k.z1)}
  // dumpsters of the city, and more of them at the empty corners
  for(const b of boxes)if(!b.kids&&!b.off&&Math.abs(b.y1-1.4)<.01&&(Math.abs(b.x1-b.x0-2)<.01&&Math.abs(b.z1-b.z0-1.2)<.01||Math.abs(b.x1-b.x0-1.8)<.01&&Math.abs(b.z1-b.z0-1.8)<.01))nooks.push({name:'dumpster',p:V((b.x0+b.x1)/2,0,(b.z0+b.z1)/2),a:0,box:b});
- const late=(name,x,z,a,w,d,h)=>{if(Math.max(Math.abs(x),Math.abs(z))>HALF-5||inside(x,z)||cars.some(c=>Math.hypot(c.p.x-x,c.p.z-z)<4.4))return;const t=Math.abs(Math.sin(a))>.7,W=t?d:w,D=t?w:d,box={x0:x-W/2,x1:x+W/2,z0:z-D/2,z1:z+D/2,y1:h,off:true};boxes.push(box);cover.push({box});const q={name,p:V(x,0,z),a,tone:'#ffffff',x,z,box,late:1};(name==='mureta'?walls3:nooks).push(q)},walls3=[];
+ const late=(name,x,z,a,w,d,h)=>{if(Math.max(Math.abs(x),Math.abs(z))>HALF-5||inside(x,z)||cars.some(c=>Math.hypot(c.p.x-x,c.p.z-z)<4.4))return;const t=Math.abs(Math.sin(a))>.7,W=t?d:w,D=t?w:d,box={x0:x-W/2,x1:x+W/2,z0:z-D/2,z1:z+D/2,y1:h,off:true};file(box);cover.push({box});const q={name,p:V(x,0,z),a,tone:'#ffffff',x,z,box,late:1};(name==='mureta'?walls3:nooks).push(q)},walls3=[];
  for(let i=-BLOCKS;i<=BLOCKS;i++)for(let j=-BLOCKS;j<=BLOCKS;j++){const x=i*22,z=j*22;if(Math.hypot(x,z)<30||!inside(x,z))continue;const k=(i*3+j+12)%4;if(k!==2&&(i+j)%2===0)late('dumpster',x+4.4,z-6.8,Math.PI,2,1.2,1.4);
   if((i*7+j*5+90)%3!==1){const s=(i+j)&1?1:-1;late('mureta',x+s*7.7,z+3.6*s,0,2.7,.5,1.55);late('mureta',x-3.6*s,z-s*7.7,Math.PI/2,2.7,.5,1.55)}}
  const show=(name,list)=>{if(!list.length)return;const q=new T.InstancedMesh(model(name),new T.MeshLambertMaterial({vertexColors:true}),Math.min(list.length,small?40:110));q.receiveShadow=q.castShadow=true;q.frustumCulled=false;q.instanceColor=new T.InstancedBufferAttribute(new Float32Array(q.instanceMatrix.count*3),3);q.count=0;scene.add(q);rooms.push({q,near:name==='mureta'||name==='dumpster'?(small?50:80):small?26:46,list,late:1})};
@@ -1812,7 +1834,7 @@ function animate(dt){
  const more=[];for(const q of bolts){q.t-=dt;q.g.visible=(q.t*30|0)%3>0||calm;if(q.re&&q.t<.2){q.t=0;q.re=0;more.push(q)}if(q.t<=0)drop(q.g)}for(const q of more)bolt(q.a,q.c,q.w,.18);boltL.intensity=Math.max(0,boltL.intensity-dt*14);bolts=bolts.filter(q=>q.t>0);
  for(const q of traces){q.t-=dt;if(q.t<=0)scene.remove(q.q)}traces=traces.filter(q=>q.t>0);
  for(const q of items){q.m.rotation.y+=dt*2;q.m.position.y=.9+Math.sin(time*3)*.12;q.m.visible=q.t>4||(q.t*5|0)%2>0}
- {const up=cam.position.y>50;for(const q of sharks)q.g.visible=q.p.y>50===up;for(const q of falling)q.g.visible=q.p.y>50===up;for(const q of loot)q.g.visible=q.y>50===up;for(const m of mates.values())if(m.p.y>50!==up)m.h.hero.visible=m.tag.visible=false}
+ {const up=cam.position.y>50;for(const q of sharks)q.g.visible=q.p.y>50===up;for(const q of falling)q.g.visible=q.p.y>50===up;for(const q of loot)q.g.visible=q.y>50===up&&Math.abs(q.p.x-cam.position.x)<(small?70:110)&&Math.abs(q.p.z-cam.position.z)<(small?70:110);for(const m of mates.values())if(m.p.y>50!==up)m.h.hero.visible=m.tag.visible=false}
  for(const q of loot){q.g.children[0].rotation.y+=dt*1.6;q.g.position.y=q.y+1+Math.sin(time*2.4+q.p.x)*.1}
  for(const q of bars){const a=9-q.t;q.g.scale.y=Math.max(.05,a<.28?Math.sin(a/.28*1.9)/Math.sin(1.9):q.t<1.2?.35+.65*q.t/1.2:1);const m=q.g.children[0];m.position.x=q.t<2?Math.sin(q.t*55)*.025:0}
  if((stormT-=dt)<=0){stormT=rnd(9,20);flash=calm?0:.5;setTimeout(()=>{if(state==='play'){hiss(1.8,260,.5);tone(60,30,1.2,.12,'sine')}},rnd(300,1100))}flash=Math.max(0,flash-dt);hemi.intensity=HEMI*(1-.5*dusk)+(flash>.38||flash>.12&&flash<.26?1.6:0);
@@ -1839,7 +1861,7 @@ function hud(){palHud();wayHud();
  put('cabv',atWheel(),v=>$('use').classList.toggle('low',v));put('horn',!!P.car,v=>{$('thorn').hidden=$('tcam').hidden=!v;$('tpunch').hidden=$('tjump').hidden=v;honking=false});
  const bc=Math.ceil(P.bar);put('k',`Kits médicos ${P.kits}, granadas ${P.nades}, gasolina ${P.gas}, barreira ${bc?bc+' s':'pronta'}${P.turbo>0?', botas '+Math.ceil(P.turbo)+' s':''}`,v=>{$('skill').textContent=v;for(const[i,n]of[['tnade',P.nades],['tkit',P.kits]]){$(i).lastChild.textContent=n;$(i).className=n?'':'no'}$('tbar').lastChild.textContent=bc||'';$('tbar').className=bc?'no':''});
  // radar turns with the player, forward is up
- const c=mc,k=2.6;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,224,224);c.setTransform(1,0,0,1,112,112);c.rotate(yaw+Math.PI);c.fillStyle='#fff4e233';for(const q of boxes)if(q.y1>3&&!q.sky)c.fillRect((q.x0-P.p.x)*k,(q.z0-P.p.z)*k,(q.x1-q.x0)*k,(q.z1-q.z0)*k);
+ const c=mc,k=2.6;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,224,224);c.setTransform(1,0,0,1,112,112);c.rotate(yaw+Math.PI);c.fillStyle='#fff4e233';for(const q of boxes)if(q.y1>3&&!q.sky&&Math.abs(q.x0-P.p.x)<80&&Math.abs(q.z0-P.p.z)<80)c.fillRect((q.x0-P.p.x)*k,(q.z0-P.p.z)*k,(q.x1-q.x0)*k,(q.z1-q.z0)*k);
  const pin=den.hint||wave>=4;const dot=(p,r,f)=>{let x=(p.x-P.p.x)*k,z=(p.z-P.p.z)*k;const l=Math.hypot(x,z);if(l>98){x*=98/l;z*=98/l}c.fillStyle=f;c.beginPath();c.arc(x,z,r,0,TAU);c.fill()},star=(p,near)=>{let x=(p.x-P.p.x)*k,z=(p.z-P.p.z)*k;const l=Math.hypot(x,z);const off=l>94;if(off){if(!near&&l>SPOT*k)return;x*=94/l;z*=94/l}const R=near?15+Math.sin(time*5)*2:off?8:11;c.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-yaw-Math.PI-Math.PI/2,r=i%2?R*.45:R;c.lineTo(x+Math.cos(a)*r,z+Math.sin(a)*r)}c.closePath();c.fillStyle='#ffd23f';c.strokeStyle='#12303c';c.lineWidth=4;c.lineJoin='round';c.stroke();c.fill()};
  if(P.p.y<50){if(!net.duel)dot(D[0].door,9,'#8dff5a');loot.forEach(q=>{if(q.k===6||q.k===7||q.k===11||q.k===16)dot(q.y>50?D[0].door:q.p,q.y>50?9:0,'#ff9a3c')});if(!net.duel&&!den.key&&!den.open&&pin)dot(den.k,10,'#ff7ad9');}else if(placeOf(P.p)===0){dot(D[0].in,12,'#8dff5a');if(!den.saved)dot(D[1].door,11,'#ff4038')}if(lastHide&&P.p.y<50)nooks.forEach(q=>{if(!(q.stale>time)&&Math.hypot(q.p.x-P.p.x,q.p.z-P.p.z)*k<98)dot(q.p,6,'#c79bff')});items.forEach(q=>dot(q.p,6,q.k==='hp'?'#fff':'#f4bd3f'));loot.forEach(q=>{if(q.k!=='ammo'&&typeof q.k!=='number'&&Math.hypot(q.p.x-P.p.x,q.p.z-P.p.z)*k<98)dot(q.p,7,q.k==='kit'?'#fff':q.k==='gas'?'#ff7a3c':q.k==='turbo'?'#25d3ff':'#ffe27a')});if(P.p.y<50&&den.hp>0&&den.hp<99.5&&(time*4|0)%2)dot(GATE,16,'#ff9a3c');cars.forEach(q=>{if(!q.by&&Math.hypot(q.p.x-P.p.x,q.p.z-P.p.z)*k<98)dot(q.p,7,'#7be0ff')});if(P.p.y<50)loot.forEach(q=>{if(typeof q.k==='number'&&q.y<50)star(q.p,q===wayTo)});mates.forEach(m=>{if(!net.duel)dot(m.p,9,tintOf(m.sk,m.id));else if(m.seen&&!m.away&&!m.down&&!m.hid)dot(m.p,11,'#ff5a68')});if(den.saved)crewB.forEach(q=>{if(!q.lost&&(q.p.y>50)===(P.p.y>50)&&(!q.down||(time*4|0)%2))dot(q.p,q.down?13:8,q.down?'#ff4038':'#4fc3ff')});sharks.forEach(q=>dot(q.p,isBoss(q)?18:q.zed?5:9,q.zed?'#9be36f':'#ff5a68'));c.setTransform(1,0,0,1,112,112);c.fillStyle='#fff';c.beginPath();c.moveTo(0,-13);c.lineTo(9,10);c.lineTo(-9,10);c.fill();
 }
