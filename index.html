@@ -2562,10 +2562,10 @@ function play(){audio();if(touch())goFull();if(state==='menu'&&!seen&&!net.on&&w
 addEventListener('blur',()=>{if(net.on){keys.clear();fire=false}else if(state==='play')pause()});document.addEventListener('visibilitychange',()=>{if(net.on){if(document.hidden&&P.car){leaveCar();net.tp=0;netTick(0)}net.last=performance.now();send({t:'away',v:document.hidden})}else if(document.hidden){if(state==='intro')endIntro();if(state==='play')pause()}});
 $('snd').onclick=e=>{muted=!muted;try{localStorage.setItem('tubaroes-mudo',muted?'1':'0')}catch{}volume();e.currentTarget.blur()};volume();
 $('pause').onclick=()=>state==='play'&&pause();$('go').onclick=play;GUNS.forEach((w,i)=>$('gun'+i).onclick=e=>{pick(i);e.currentTarget.blur()});$('bagb').onclick=e=>{e.currentTarget.blur();openBag()};$('bagx').onclick=()=>closeSheet();
-// how sharp the picture starts: phones aim for 1.45 million pixels (twice as fine as the page on most of them), computers have the film look on top.
+// how sharp the picture starts: phones aim for 1.15 million pixels (nearly twice as fine as the page on most of them), computers have the film look on top.
 // What a slow phone settled for is remembered, one step finer, so the next visit does not stutter its way down again
 const DROP=.84,SEEN='tubaroes-nitidez';let kept=1;if(small)try{kept=clamp(+localStorage.getItem(SEEN)||1,.4,1)}catch{}
-const sharp=(w,h,k=kept)=>small?Math.max(1,Math.min(2,devicePixelRatio||1,Math.sqrt(1.45e6/(w*h)))*k):Math.min(1.1,devicePixelRatio||1,Math.max(.8,Math.sqrt(2.9e6/(w*h))));
+const sharp=(w,h,k=kept)=>small?Math.max(1,Math.min(2,devicePixelRatio||1,Math.sqrt(1.15e6/(w*h)))*k):Math.min(1.1,devicePixelRatio||1,Math.max(.8,Math.sqrt(2.9e6/(w*h))));
 function size(){const w=$('view').clientWidth||innerWidth,h=$('view').clientHeight||innerHeight;if(!tier)R.setPixelRatio(sharp(w,h));R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?76:62;cam.updateProjectionMatrix()}
 // ---------- the last touch on every frame, only on computers: the picture and its depth go to a texture, corners and feet get
 // contact shadows, bright things glow, edges are smoothed and the colours calm down like on film. Switched off first when the game runs slow
