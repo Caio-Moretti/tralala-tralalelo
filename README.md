@@ -12,7 +12,7 @@ Run locally with `python3 -m http.server` and open http://localhost:8000.
 
 `server/` is a small Cloudflare Worker with one Durable Object per room. It only relays messages. One player (the host) runs the enemies and sends snapshots; every other game shows them, reports hits, and decides alone when its own player is hurt. If the host leaves or freezes, the server picks another player. Players type their own name, cleaned on both sides, and there is no chat.
 
-A second Durable Object keeps the ranking (`POST /rank`): one line per player, finishers first by time, then the farthest wave. A player only appears after choosing to join, and can leave. Times come from the game itself; the server only refuses impossible ones.
+A second Durable Object keeps the ranking (`POST /rank`): one line per player, finishers first by time, then the farthest wave. Everyone who plays is in it: the first game, in any mode, asks for a name that all players can see, and results go up by themselves from wave 2 on. A name can be taken out in the ranking screen; the next game asks for one again. Times come from the game itself; the server only refuses impossible ones.
 
 ```
 cd server
