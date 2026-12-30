@@ -29,3 +29,9 @@ Every character, weapon and building part is modelled by script in Blender (`mod
 ```bash
 blender --background --python models/build.py
 ```
+
+Fire is a film: `models/fire.py` simulates burning gas in 3D and packs the pictures into `fire.js` (about ten minutes). Raise its own `?v=` after a change:
+
+```bash
+blender --background --python models/fire.py
+```
